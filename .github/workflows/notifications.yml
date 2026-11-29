@@ -1,0 +1,52 @@
+name: Daily notification delivery
+
+on:
+  pull_request:
+    paths: ['.github/workflows/notifications.yml', 'scripts/dispatch-notifications.py', 'scripts/test-dispatch-notifications.py']
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [staging, production]
+        default: staging
+        required: true
+      mode:
+        type: choice
+        options: [dry-run, send]
+        default: dry-run
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notification-delivery-${{ github.event.pull_request.number || inputs.environment || 'production' }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/test-dispatch-notifications.py
+  deliver:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.PRODUCTION_NOTIFICATION_SCHEDULE_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    environment: notifications-${{ inputs.environment || 'production' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Dispatch one bounded notification batch
+        env:
+          DISPATCH_ENVIRONMENT: ${{ inputs.environment || 'production' }}
+          DISPATCH_MODE: ${{ inputs.mode || 'send' }}
+          NOTIFICATION_DISPATCH_KEY: ${{ secrets.NOTIFICATION_DISPATCH_KEY }}
+        run: python3 scripts/dispatch-notifications.py
