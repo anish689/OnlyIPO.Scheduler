@@ -1,0 +1,84 @@
+"""Network-free regression tests for the daily notification caller."""
+import importlib.util
+import io
+import json
+import unittest
+import urllib.error
+from pathlib import Path
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location("dispatch", Path(__file__).with_name("dispatch-notifications.py"))
+dispatch = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(dispatch)
+
+
+class Response(io.BytesIO):
+    status = 200
+
+
+class Opener:
+    def __init__(self, value=None, fail=None):
+        self.value, self.fail, self.calls = value, fail, []
+
+    def open(self, request, timeout):
+        self.calls.append((request, timeout))
+        if self.fail:
+            raise self.fail
+        return Response(json.dumps(self.value).encode())
+
+
+def valid():
+    return {"dryRun": True, "reminderEnabled": True, "announcementEnabled": False,
+            "reminder": {"planned": 0, "accepted": 0, "deferred": 0, "suppressed": 0},
+            "announcement": {"planned": 0, "accepted": 0, "deferred": 0, "suppressed": 0}}
+
+
+class DispatchTests(unittest.TestCase):
+    key = "fictional-key-for-offline-tests-" + "x" * 32
+
+    def test_fixed_target_single_post_and_counts_only(self):
+        opener = Opener(valid())
+        summary = dispatch.run("staging", "dry-run", self.key, opener)
+        self.assertEqual(len(opener.calls), 1)
+        request, timeout = opener.calls[0]
+        self.assertEqual(request.full_url, "https://onlyipo-staging-api.onrender.com/api/internal/notification-dispatch/dry-run")
+        self.assertEqual((request.method, request.data, timeout), ("POST", b"", 330))
+        self.assertNotIn(self.key, json.dumps(summary))
+        self.assertEqual(summary["reminder"]["accepted"], 0)
+
+    def test_invalid_inputs_never_contact_service(self):
+        for env, mode, key in [("https://example.com", "send", self.key), ("production", "all", self.key), ("production", "send", "short")]:
+            opener = Opener(valid())
+            with self.assertRaises(ValueError):
+                dispatch.run(env, mode, key, opener)
+            self.assertEqual(opener.calls, [])
+
+    def test_error_is_not_retried(self):
+        for code in [301, 302, 307, 308, 429, 503]:
+            opener = Opener(fail=urllib.error.HTTPError("https://example.test", code, "fixture", {}, None))
+            with self.assertRaises(urllib.error.HTTPError):
+                dispatch.run("production", "send", self.key, opener)
+            self.assertEqual(len(opener.calls), 1)
+
+    def test_redirect_cannot_forward_capability(self):
+        self.assertIsNone(dispatch.NoRedirect().redirect_request(None, None, 307, "redirect", {}, "https://outside.example"))
+
+    def test_unexpected_or_secret_response_is_not_reported_as_success(self):
+        for field, value in [("accepted", True), ("accepted", -1), ("accepted", "1")]:
+            response = valid(); response["reminder"][field] = value
+            with self.assertRaises(ValueError):
+                dispatch.run("staging", "dry-run", self.key, Opener(response))
+        response = valid(); response["dryRun"] = False
+        with self.assertRaises(ValueError):
+            dispatch.run("staging", "dry-run", self.key, Opener(response))
+        response = valid(); response["secret"] = self.key
+        self.assertNotIn(self.key, json.dumps(dispatch.run("staging", "dry-run", self.key, Opener(response))))
+
+    def test_deferred_work_causes_visible_failure(self):
+        summary = {"reminder": {"deferred": 1}, "announcement": {"deferred": 0}}
+        with patch.object(dispatch, "run", return_value=summary), patch("sys.stdout", new_callable=io.StringIO):
+            self.assertEqual(dispatch.main(), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

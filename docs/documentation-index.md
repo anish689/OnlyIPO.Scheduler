@@ -31,3 +31,5 @@ Start with [README](../README.md), [SDLC workflow](development-workflow.md), [do
 | [Production freshness operation](production-refresh-readiness.md) | Maintained |
 | [Release refresh monitoring](release-refresh-monitoring.md) | Historical record / plan |
 | [Phase 17: Upstox Daily Tracking](track-ipo.md) | Historical record / plan |
+
+- [Daily notification dispatch](notification-dispatch.md): maintained, isolated API caller; activation is gated.
