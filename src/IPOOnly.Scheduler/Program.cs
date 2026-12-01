@@ -10,7 +10,29 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using IPOOnly.Scheduler.Tracking;
 
+using IPOOnly.Scheduler.Observability;
+
+using var diagnosticLogs = LoggerFactory.Create(logging => logging.AddJsonConsole(options =>
+{
+    options.IncludeScopes = true; options.UseUtcTimestamp = true; options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
+}));
+Environment.ExitCode = await JobDiagnostics.RunAsync(JobDiagnostics.JobName(args), async () =>
+{
+    await RunSchedulerAsync(args);
+    return Environment.ExitCode;
+}, diagnosticLogs.CreateLogger("YourIPO.Scheduler.Run"));
+
+static async Task RunSchedulerAsync(string[] args)
+{
 var builder = Host.CreateApplicationBuilder(args.Where(x => x is not ("--financials-once" or "--financials-preview" or "--financials-backfill")).ToArray());
+
+builder.Logging.ClearProviders();
+builder.Logging.AddJsonConsole(options =>
+{
+    options.IncludeScopes = true; options.UseUtcTimestamp = true; options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
+});
+// HttpClient default request logs include raw provider URLs; job outcomes retain safe evidence.
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.None);
 
 if (builder.Configuration["DeploymentTarget"] == "production")
     ProductionConnectionGuard.Validate(builder.Configuration.GetConnectionString("IPOOnlyDatabase"));
@@ -194,6 +216,8 @@ builder.Services.AddHostedService(provider => provider.GetRequiredService<Tracki
 
 await builder.Build().RunAsync();
 
+}
+
 public sealed class IpoSyncWorker(
     IpoSyncService syncService,
     IOptions<SchedulerOptions> options,
@@ -229,7 +253,7 @@ public sealed class IpoSyncWorker(
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "IPO sync failed. Last-known-good database data remains available.");
+            logger.LogError(new EventId(2003, "JobFailure"), "IPO sync failed ({ExceptionType}). Last-known-good database data remains available.", exception.GetType().Name);
         }
     }
 }
