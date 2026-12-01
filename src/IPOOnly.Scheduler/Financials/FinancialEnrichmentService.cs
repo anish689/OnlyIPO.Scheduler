@@ -3,6 +3,7 @@ using IPOOnly.Scheduler.Upstox;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using UglyToad.PdfPig;
+using UglyToad.PdfPig.Core;
 using System.Net;
 using System.Security.Cryptography;
 
@@ -66,16 +67,28 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
                 throw new InvalidDataException("Reviewed RHP replacement checksum mismatch.");
             logger.LogInformation("Using checksum-verified official RHP replacement after provider HTTP {Status}.", (int)primary.StatusCode);
         }
+        var bytes = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
+        if (bytes[..Math.Min(1024, bytes.Length)].IndexOf("%PDF-"u8) < 0)
+            throw new FinancialDocumentException(FinancialDocumentFailure.MissingPdfHeader, bytes,
+                response.Content.Headers.ContentType?.MediaType);
         buffer.Position = 0;
-        using var pdf = PdfDocument.Open(buffer);
         var pages = new List<PdfPageText>();
-        foreach (var page in pdf.GetPages())
+        try
         {
-            token.ThrowIfCancellationRequested();
-            // Reconstruct line positions; flattening page.Text destroys financial column alignment.
-            var lines = page.GetWords().GroupBy(x => Math.Round(x.BoundingBox.Bottom / 3) * 3)
-                .OrderByDescending(x => x.Key).Select(g => string.Join(" ", g.OrderBy(x => x.BoundingBox.Left).Select(x => x.Text)));
-            pages.Add(new(page.Number, string.Join("\n", lines)));
+            using var pdf = PdfDocument.Open(buffer);
+            foreach (var page in pdf.GetPages())
+            {
+                token.ThrowIfCancellationRequested();
+                // Reconstruct line positions; flattening page.Text destroys financial column alignment.
+                var lines = page.GetWords().GroupBy(x => Math.Round(x.BoundingBox.Bottom / 3) * 3)
+                    .OrderByDescending(x => x.Key).Select(g => string.Join(" ", g.OrderBy(x => x.BoundingBox.Left).Select(x => x.Text)));
+                pages.Add(new(page.Number, string.Join("\n", lines)));
+            }
+        }
+        catch (PdfDocumentFormatException)
+        {
+            throw new FinancialDocumentException(FinancialDocumentFailure.InvalidPdf, bytes,
+                response.Content.Headers.ContentType?.MediaType);
         }
         return parser.Parse(pages, sourceUrl, DateTimeOffset.UtcNow);
     }
@@ -101,6 +114,9 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
                     if (buffer.Length + count > maxBytes) throw new InvalidDataException("RHP exceeds size limit.");
                     buffer.Write(chunk, 0, count);
                 }
+                if (response.Content.Headers.ContentLength is { } expectedLength && expectedLength != buffer.Length)
+                    throw new FinancialDocumentException(FinancialDocumentFailure.IncompleteDownload,
+                        buffer.GetBuffer().AsSpan(0, (int)buffer.Length), response.Content.Headers.ContentType?.MediaType);
                 return buffer;
             }
             catch (HttpIOException) when (attempt == 0 && !token.IsCancellationRequested)

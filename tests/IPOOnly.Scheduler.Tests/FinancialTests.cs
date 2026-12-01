@@ -146,6 +146,60 @@ public sealed class FinancialTests
         return document.Build();
     }
 
+    [Theory]
+    [InlineData("<html>private-token challenge</html>", "text/html", FinancialDocumentFailure.MissingPdfHeader, "html")]
+    [InlineData("", "application/pdf", FinancialDocumentFailure.MissingPdfHeader, "pdf")]
+    [InlineData("%PDF-1.7\nprivate-token invalid document", "application/pdf", FinancialDocumentFailure.InvalidPdf, "pdf")]
+    [InlineData("private-token", "application/x-private-token", FinancialDocumentFailure.MissingPdfHeader, "other")]
+    public async Task Bad_documents_fail_once_with_safe_correlatable_diagnostics(
+        string body, string mediaType, FinancialDocumentFailure reason, string mediaKind)
+    {
+        var pdf = new Handler(_ => new(HttpStatusCode.OK) { Content = new StringContent(body, System.Text.Encoding.UTF8, mediaType) });
+        var error = await Assert.ThrowsAsync<FinancialDocumentException>(() =>
+            Service(new Handler(_ => throw new Exception()), pdf).FetchAsync(null, "https://assets.upstox.com/rhp.pdf", default));
+        Assert.Equal(reason, error.Reason);
+        Assert.Equal(mediaKind, error.MediaKind);
+        Assert.Equal(System.Text.Encoding.UTF8.GetByteCount(body), error.ByteCount);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(body))), error.Sha256);
+        Assert.DoesNotContain("private-token", FinancialBatch.FailureCode(error));
+        Assert.DoesNotContain("private-token", error.ToString());
+        Assert.Equal(1, pdf.Calls);
+        var result = await FinancialBatch.RunAsync([new(Guid.NewGuid(), "fixture", "fixture")],
+            (_, _) => Task.FromException<int>(error), _ => { }, TimeSpan.Zero, default);
+        Assert.Equal(1, result.Failed);
+        Assert.Equal(0, result.Unavailable);
+    }
+
+    [Fact]
+    public async Task Silent_truncation_is_failure_without_retries()
+    {
+        var pdf = new Handler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(TestPdf()) };
+            response.Content.Headers.ContentLength = response.Content.Headers.ContentLength + 20;
+            return response;
+        });
+        var error = await Assert.ThrowsAsync<FinancialDocumentException>(() =>
+            Service(new Handler(_ => throw new Exception()), pdf).FetchAsync(null, "https://assets.upstox.com/rhp.pdf", default));
+        Assert.Equal(FinancialDocumentFailure.IncompleteDownload, error.Reason);
+        Assert.Equal(1, pdf.Calls);
+    }
+
+    [Theory]
+    [InlineData("application/octet-stream")]
+    [InlineData("text/html")]
+    public async Task Valid_pdf_is_not_rejected_for_provider_media_label(string mediaType)
+    {
+        var pdf = new Handler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(TestPdf()) };
+            response.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(mediaType);
+            return response;
+        });
+        Assert.Equal(4, (await Service(new Handler(_ => throw new Exception()), pdf)
+            .FetchAsync(null, "https://assets.upstox.com/rhp.pdf", default)).Count);
+    }
+
     private const string Broken = "https://assets.upstox.com/broken.pdf";
     [Theory]
     [InlineData(false)]

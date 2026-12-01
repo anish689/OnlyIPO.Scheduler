@@ -99,7 +99,9 @@ public static class FinancialBatch
         return result;
     }
 
-    public static string FailureCode(Exception error) => error is FinancialSourceException source
+    public static string FailureCode(Exception error) => error is FinancialDocumentException document
+        ? $"RHP {document.Reason}; bytes={document.ByteCount}; media={document.MediaKind}; sha256={document.Sha256}"
+        : error is FinancialSourceException source
         ? $"{source.SourceKind} HTTP {(int)source.StatusCode!.Value}"
         : error is HttpRequestException { StatusCode: { } status } ? $"HTTP {(int)status}" : error.GetType().Name;
 }
