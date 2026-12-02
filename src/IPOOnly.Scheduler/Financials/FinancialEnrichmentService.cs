@@ -65,9 +65,10 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
         if (!response.IsSuccessStatusCode) throw new FinancialSourceException("RHP", response.StatusCode);
         var sourceUrl = reviewed?.Url ?? (alternate is null ? rhpUrl! : replacementUrl!);
         using var buffer = await DownloadAsync(response, sourceUrl, token, retryInterrupted: reviewed is null);
+        string? actualHash = null;
         if (expectedHash is not null)
         {
-            var actualHash = Convert.ToHexString(SHA256.HashData(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)));
+            actualHash = Convert.ToHexString(SHA256.HashData(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)));
             if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Reviewed RHP replacement checksum mismatch.");
             if (reviewed is not null) logger.LogInformation("Using checksum-verified official PDF for an exactly reviewed filing page.");
@@ -82,6 +83,15 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
         try
         {
             using var pdf = PdfDocument.Open(buffer);
+            if (reviewed is not null)
+            {
+                var precise = ReviewedRhpFinancialParser.TryParse(pdf, actualHash!, sourceUrl, DateTimeOffset.UtcNow, token);
+                if (precise is not null)
+                {
+                    if (!FinancialValidation.Usable(precise)) throw new InvalidDataException("Reviewed financial observations failed validation.");
+                    return new(precise, FinancialCoverageStatus.Populated);
+                }
+            }
             foreach (var page in pdf.GetPages())
             {
                 token.ThrowIfCancellationRequested();

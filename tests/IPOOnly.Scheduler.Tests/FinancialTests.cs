@@ -168,6 +168,7 @@ public sealed class FinancialTests
             (_, _) => Task.FromException<FinancialRefreshResult>(error), _ => { }, TimeSpan.Zero, default);
         Assert.Equal(1, result.Failed);
         Assert.Equal(0, result.Unavailable);
+        Assert.Equal(0, result.UnsupportedTables);
     }
 
     [Fact]
@@ -409,6 +410,16 @@ public sealed class FinancialTests
         Assert.Equal(new FinancialBatchResult(1, 0, 0, 0, 1), batch);
         Assert.Contains(reports, line => line.Contains("validated PDF; unsupported financial tables; existing values retained"));
         Assert.Contains(reports, line => line.Contains("1 unsupported tables; 0 failed"));
+    }
+
+    [Fact]
+    public async Task Recognized_document_parser_rejection_remains_failure_not_unsupported_coverage()
+    {
+        var source = ReviewedRhpSources.Find("https://www.sebi.gov.in/filings/public-issues/nov-2026/integris-medtech-limited-rhp_98912.html")!;
+        var error = Assert.Throws<InvalidDataException>(() => ReviewedRhpFinancialParser.TryParse(null!, source.Sha256, source.Url, At, default));
+        var batch = await FinancialBatch.RunAsync([new(Guid.NewGuid(), source.Slug, source.Slug)],
+            (_, _) => Task.FromException<FinancialRefreshResult>(error), _ => { }, TimeSpan.Zero, default);
+        Assert.Equal(new FinancialBatchResult(1, 0, 0, 1, 0), batch);
     }
 
     private static IReadOnlyList<FinancialObservation> ParseTable(string text) => new RhpFinancialParser().Parse([new PdfPageText(12, text)], "https://assets.upstox.com/rhp.pdf", At);
