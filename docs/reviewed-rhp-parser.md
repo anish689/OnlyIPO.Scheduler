@@ -1,0 +1,68 @@
+# Reviewed RHP annual table adapters
+
+Maintained manifest, reviewed 2 December 2026. Owner: scheduler maintainer. Related work: #85.
+
+`ReviewedRhpFinancialParser` covers only the three document hashes below. It reads the original PdfPig word geometry in fixed, reviewed rectangles. It does not fetch documents, select provider mappings, write observations, or change the generic parser. The parent independently visually checked the annual financial tables and Travelstack basis pages; `Fixtures/ReviewedRhp/expected-financials.json` preserves that independent numeric oracle. This change alone does not establish deployed coverage or incident closure.
+
+## Integration contract and ownership
+
+```csharp
+public static IReadOnlyList<FinancialObservation>? TryParse(
+    PdfDocument pdf, string sha256, string sourceUrl,
+    DateTimeOffset at, CancellationToken token);
+```
+
+Call inside the existing `PdfDocument` lifetime, before generic text extraction, using SHA-256 computed from exactly the bytes opened. Do not pass a configured expected hash as though it were verified. `sourceUrl` must be the exact reviewed PDF URL below, not the originating SEBI HTML filing page. Hash hex is case-insensitive; URL comparison is ordinal with no normalization or query allowance.
+
+- `null`: unknown hash only. The caller may run its existing generic parser.
+- Six observations: exactly FY2026/FY2025/FY2024 revenue from operations and total profit after tax. Source remains `RHP`, URL is the exact input, page number is the physical PDF page, timestamp is supplied by the caller, currency is INR and unit is crore.
+- `InvalidDataException`: recognized hash but source, document identity, geometry, units, header, basis, numeric cell or observation validation failed. No partial result and no generic fallback. Messages contain fixed codes, not source text or URLs.
+- Cancellation propagates as `OperationCanceledException`, including for unknown hashes.
+
+`FinancialEnrichmentService` performs caller integration: it validates the exact expected issuer detail ID/slug and originating filing URL, fetches only the reviewed target and checks its body hash before invoking this parser. It passes the computed hash and exact direct PDF URL inside the PDF lifetime, before generic extraction. The parser cannot validate an entity identity absent from its API. Mapping and bounded manual workflow contracts are documented in [financial highlights](financial-highlights.md).
+
+## Exact document manifest
+
+| Issuer | SHA-256 | Exact source URL | Pages; P&L physical / printed | Basis |
+| --- | --- | --- | --- | --- |
+| TMC Transformers (India) Limited; CIN U29299GJ2009PLC107122 | `42eda99f00920fa1a27212fb8e0df80405d21d0c29e3e4927c6791c1162954b1` | https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796015464544.pdf | 519; 340 / 335 | Explicit restated consolidated statement |
+| Integris Medtech Limited, formerly Integris Health Private Limited; CIN U85110DL2008PLC177230 | `b9455ac5a970afd12d7c903f6179a95c81abac25970461bf924116f555fd1d3d` | https://integrismedtech.com/wp-content/uploads/2026/11/Integris-Medtech-Limited-RHP.pdf | 685; 419 / 414 | Explicit restated consolidated statement; FY2025/FY2024 special-purpose combined provenance retained below |
+| Travelstack Tech Limited; CIN U74140DL2014PLC267404 | `450ef8d13aa9c66b20d473e56c33f1fc6f974b02cd5a1528b42e7c658f931e57` | https://www.nuvama.com/wp-content/uploads/2026/11/TravelStack-RHP-27.11.2026.pdf | 492; 296 / 290 | Reviewed standalone for this exact hash only, requiring both basis pages below |
+
+The cover's RHP heading, issuer and dated heading are checked, as are the issuer and CIN on the P&L page. Cover dates are 27 November 2026 (TMC/Travelstack) and 28 November 2026 (Integris). Every table explicitly states INR millions. Divide by ten exactly with decimal arithmetic; do not round away thousandths of a crore.
+
+### Basis evidence that must remain attached to the document hash
+
+Integris physical page 419 identifies a restated consolidated P&L. Its footer states that FY2026 derives from audited consolidated financial statements and FY2025/FY2024 from audited special-purpose combined financial statements. The relevant combined-statement and year anchors are required by the profile. We preserve the source's overall consolidated statement label and this exact historical provenance; we do not claim those earlier years were ordinary audited consolidated accounts.
+
+Travelstack physical page **266 / printed 260** states that the company has no subsidiary and no joint venture or associates as of the RHP. Physical page **292 / printed 286**, the independent auditor examination report, identifies Travelstack as the Company/Issuer and its restated P&L covering years ended March 31, 2026, 2025 and 2024. The parent visually reviewed both pages for the exact SHA-256 `450ef8d13aa9c66b20d473e56c33f1fc6f974b02cd5a1528b42e7c658f931e57`. Both sets of bounded anchors are required. The standalone basis is this document-specific review decision, never an inference from the absence of the word consolidated. Local review images are `output/release-workstreams-2026-12-02/travelstack-basis-{266,292}.png` in the parent workspace; no full PDF or page reproduction is committed.
+
+## Selected financial facts
+
+All values below are the visually reviewed **INR million** cells in FY2026 / FY2025 / FY2024 order. Production code reads the cells; it does not hardcode these values.
+
+| Issuer | Revenue from operations | Total profit after tax |
+| --- | --- | --- |
+| TMC | 4172.35 / 2716.85 / 2475.25 | 957.12 / 466.45 / 150.99 |
+| Integris | 25786.00 / 19024.66 / 15533.82 | 2916.48 / 706.84 / -48.84 |
+| Travelstack | 9681.22 / 7163.48 / 5477.69 | 431.58 / -62.71 / -1140.74 |
+
+TMC and Travelstack each have a note column and one interim column before the three annual columns. Integris has a note column and two interim columns. Separate exact header rectangles validate all of these; only annual numeric rectangles yield observations. The fixed total-profit labels reject substitution of owners-only, pretax or comprehensive-income rows. Integris owners-only values (2829.87 / 506.95 / -118.36) are not total PAT. Travelstack FY2026 PAT includes a tax credit: 431.58, not pretax 56.14 or comprehensive income 433.13.
+
+## Geometry and failure boundaries
+
+Coordinates are PdfPig 0.1.16 page points, bottom-origin. Profiles validate page dimensions to 0.05 points. Prose membership uses word left/bottom origins because Integris's font bounding boxes overlap; complete numeric horizontal boxes must fit their selected columns. Header words are ordered by the same three-point baseline grouping used in existing extraction, then by left coordinate. Exact bounded anchor text is required, with whitespace normalized only within words.
+
+Numbers require one baseline, adjacent fragments (gap at most 1.5 points; overlap at most 0.25 points), valid decimal/comma grouping and exactly two decimal places. Parentheses and minus signs preserve losses. Missing/dash/footnoted/percent/misaligned cells fail; no zero substitution occurs. Revenue must be nonnegative. All six rows pass existing `FinancialValidation` before being returned. A changed known layout fails the entire document, including if only one annual PAT cell is missing.
+
+Fixtures retain only selected factual headings/identity/basis anchors and table cells, including bounded rival profit rows for negative tests, with the original word coordinates. They contain no full PDF, full cover or full auditor paragraph. The independent expected-values fixture is distinct from geometry extraction. Tests mutate identity, source, period, unit, basis and numeric geometry to verify rejection, and verify all 18 annual observations including negative PAT and source provenance.
+
+## Release verification and closure
+
+Before merging: focused geometry/rejection tests, Release build, and a local no-network smoke run opening each exact cached PDF through the public API and comparing all six observations to the independent oracle. The full existing suite runs in CI on the exact final commit (and again with caller integration); it need not be duplicated locally. Full-PDF smoke inputs remain local; CI runs bounded geometry fixtures and existing tests without downloading those PDFs.
+
+Local acceptance on 2 December 2026: 42 focused tests passed; the public API opened each of the three original cached PDFs and all 18 observations matched the independent oracle, including source/basis/page and loss signs. All three wrong-URL calls failed. Offline cached-package restore used the pinned .NET 10.0.404 SDK; no PDF was fetched and no database was accessed. The parent workspace retains the harness and results under `output/release-workstreams-2026-12-02/pdf-parser-check/reviewed-smoke*`.
+
+Combined caller validation on 2 December used the exact cached PDFs through the mapped service, not a direct parser-only call: all 18 observations matched the independent oracle, and each issuer returned `Populated` with six rows. This used mocked HTTP responses and no network or database; it does not establish persistence or hosted acceptance.
+
+Before claiming runtime coverage: parent reviews the combined integration and entity binding and approves any hosted diagnostic or deployment. Observe the actual deployed revision, accepted source/hash/issuer mapping and six validated rows per issuer, with no duplicates, owner/interim mixing or loss-sign changes. Current download/source metadata success alone cannot establish table coverage. This combined parser/mapping change neither deploys nor closes a provider/release incident; deployment evidence and database acceptance remain parent-owned.

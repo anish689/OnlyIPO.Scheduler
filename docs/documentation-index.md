@@ -16,6 +16,7 @@ Start with [README](../README.md), [SDLC workflow](development-workflow.md), [do
 | [Documentation audit — 27 November 2026](documentation-audit-2026-11-27.md) | Maintained |
 | [Documentation index](documentation-index.md) | Maintained |
 | [Documentation ownership and lifecycle](documentation-standards.md) | Maintained |
+| [Reviewed RHP annual table adapters](reviewed-rhp-parser.md) | Maintained exact-document manifest |
 | [Financial ingestion operator notes](financial-highlights.md) | Maintained |
 | [Financial refresh and fallback strategy](financial-refresh-strategy.md) | Historical record / plan |
 | [Financial transfer incident: 15 October 2026](financial-transfer-incident.md) | Historical record / plan |

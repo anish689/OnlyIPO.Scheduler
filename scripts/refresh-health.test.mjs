@@ -18,6 +18,11 @@ test('manual and unrelated branches cannot hide a missed schedule', () => {
   for (const patch of [{ event: 'workflow_dispatch' }, { head_branch: 'feature' }])
     assert.ok(assessRefresh([{ ...run, ...patch }], { 1: successful }, now).every(x => !x.healthy));
 });
+test('successful manual three-source acceptance cannot satisfy any scheduled partition', () => {
+  const manual = { ...run, event: 'workflow_dispatch' };
+  const job = { name: 'refresh (financials-three-sources)', conclusion: 'success', completed_at: '2026-10-13T14:00:00Z' };
+  assert.ok(assessRefresh([manual], { 1: [job] }, now).every(x => !x.healthy));
+});
 test('old successful runs do not satisfy freshness', () => {
   assert.ok(assessRefresh([{ ...run, created_at: '2026-10-12T13:20:00Z' }], { 1: successful }, now).every(x => !x.healthy));
 });

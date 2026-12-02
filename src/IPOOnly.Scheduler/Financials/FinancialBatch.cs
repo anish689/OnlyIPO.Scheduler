@@ -5,7 +5,7 @@ using Npgsql;
 namespace IPOOnly.Scheduler.Financials;
 
 public sealed record FinancialTarget(Guid Id, string Slug, string? SourceId);
-public sealed record FinancialBatchResult(int Attempted, int Populated, int Unavailable, int Failed);
+public sealed record FinancialBatchResult(int Attempted, int Populated, int Unavailable, int Failed, int UnsupportedTables = 0);
 
 public static class FinancialBatch
 {
@@ -42,24 +42,25 @@ public static class FinancialBatch
         return targets;
     }
 
-    public static async Task<int> RefreshAsync(FinancialTarget target, IUpstoxIpoClient ipos,
+    public static async Task<FinancialRefreshResult> RefreshAsync(FinancialTarget target, IUpstoxIpoClient ipos,
         FinancialEnrichmentService service, FinancialStore store, CancellationToken token)
     {
-        if (target.SourceId is null) return 0;
+        ReviewedRhpSources.ValidateTargetIdentity(target.Slug, target.SourceId);
+        if (target.SourceId is null) return FinancialRefreshResult.Unavailable;
         if (target.SourceId.StartsWith("market:", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Market snapshots cannot identify an IPO detail record.");
         var detail = (await ipos.GetIpoDetailAsync(target.SourceId, token)).Payload.Data;
         if (detail is null || detail.Id != target.SourceId) throw new InvalidDataException("IPO identity mismatch.");
-        var rows = await service.FetchAsync(detail.Isin, detail.RhpUrl, token);
-        await store.SaveAsync(target.Id, rows, token);
-        return rows.Count;
+        var result = await service.FetchAsync(detail.Isin, detail.RhpUrl, token, detail.Id);
+        await store.SaveAsync(target.Id, result.Rows, token);
+        return new(result.Rows.Count, result.Status);
     }
 
     public static async Task<FinancialBatchResult> RunAsync(IReadOnlyList<FinancialTarget> targets,
-        Func<FinancialTarget, CancellationToken, Task<int>> refresh, Action<string> report,
+        Func<FinancialTarget, CancellationToken, Task<FinancialRefreshResult>> refresh, Action<string> report,
         TimeSpan interval, CancellationToken token)
     {
-        var populated = 0; var unavailable = 0; var failed = 0; var attempted = 0;
+        var populated = 0; var unavailable = 0; var failed = 0; var attempted = 0; var unsupported = 0;
         foreach (var target in targets)
         {
             token.ThrowIfCancellationRequested();
@@ -67,9 +68,17 @@ public static class FinancialBatch
             attempted++;
             try
             {
-                var count = await refresh(target, token);
-                if (count > 0) populated++; else unavailable++;
-                report($"{target.Slug}: {(count > 0 ? $"populated ({count} observations)" : "no validated coverage; existing values retained")}");
+                var refreshed = await refresh(target, token);
+                if (refreshed.Status == FinancialCoverageStatus.UnsupportedTables)
+                {
+                    unsupported++;
+                    report($"{target.Slug}: validated PDF; unsupported financial tables; existing values retained");
+                }
+                else
+                {
+                    if (refreshed.Count > 0) populated++; else unavailable++;
+                    report($"{target.Slug}: {(refreshed.Count > 0 ? $"populated ({refreshed.Count} observations)" : "no validated coverage; existing values retained")}");
+                }
             }
             catch (FinancialSourceException error) when (error.SourceKind == "RHP" &&
                 error.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.Gone)
@@ -94,8 +103,8 @@ public static class FinancialBatch
                 report($"{target.Slug}: failed ({FailureCode(error)}); existing values retained");
             }
         }
-        var result = new FinancialBatchResult(attempted, populated, unavailable, failed);
-        report($"Financial batch: {attempted} attempted; {populated} populated; {unavailable} unavailable; {failed} failed.");
+        var result = new FinancialBatchResult(attempted, populated, unavailable, failed, unsupported);
+        report($"Financial batch: {attempted} attempted; {populated} populated; {unavailable} unavailable; {unsupported} unsupported tables; {failed} failed.");
         return result;
     }
 
