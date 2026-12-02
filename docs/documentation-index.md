@@ -25,6 +25,7 @@ Start with [README](../README.md), [SDLC workflow](development-workflow.md), [do
 | [Listed catalogue job timeout](listed-refresh-timeout-2026-11-18.md) | Historical record / plan |
 | [Phase 20: News Ingestion and Review](news-implementation.md) | Historical record / plan |
 | [Scheduler operations and data quality](operations-guide.md) | Maintained |
+| [Scheduled refresh investigation — 2 December 2026](scheduled-refresh-investigation-2026-12-02.md) | Dated investigation / pending release evidence |
 | [Production application backups](production-backups.md) | Maintained |
 | [Production ingestion acceptance: 14 November 2026](production-ingestion-2026-11-14.md) | Historical record / plan |
 | [Staging and production scheduler isolation](production-isolation.md) | Maintained |
