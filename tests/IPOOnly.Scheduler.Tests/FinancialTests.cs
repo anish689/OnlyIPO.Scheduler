@@ -374,12 +374,12 @@ public sealed class FinancialTests
     }
 
     [Fact]
-    public async Task Reviewed_target_interruption_has_no_retry()
+    public async Task Reviewed_target_interruption_stops_after_one_retry()
     {
         var pdf = new Handler(_ => new(HttpStatusCode.OK) { Content = new StreamContent(new InterruptedStream()) });
         await Assert.ThrowsAsync<HttpIOException>(() => Service(new Handler(_ => throw new Exception()), pdf)
             .FetchAsync(null, "https://www.sebi.gov.in/filings/public-issues/nov-2026/travelstack-tech-limited-rhp_103325.html", default, "travelstack-tech-limited-ipo"));
-        Assert.Equal(1, pdf.Calls);
+        Assert.Equal(2, pdf.Calls);
     }
 
     [Theory]

@@ -6,6 +6,7 @@ using UglyToad.PdfPig;
 using UglyToad.PdfPig.Core;
 using System.Net;
 using System.Security.Cryptography;
+using System.Diagnostics;
 
 namespace IPOOnly.Scheduler.Financials;
 
@@ -64,7 +65,7 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
         var response = alternate ?? primary;
         if (!response.IsSuccessStatusCode) throw new FinancialSourceException("RHP", response.StatusCode);
         var sourceUrl = reviewed?.Url ?? (alternate is null ? rhpUrl! : replacementUrl!);
-        using var buffer = await DownloadAsync(response, sourceUrl, token, retryInterrupted: reviewed is null);
+        using var buffer = await DownloadAsync(response, sourceUrl, token);
         string? actualHash = null;
         if (expectedHash is not null)
         {
@@ -112,9 +113,11 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
             : new([], FinancialCoverageStatus.UnsupportedTables);
     }
 
-    private async Task<MemoryStream> DownloadAsync(HttpResponseMessage initial, string url, CancellationToken token, bool retryInterrupted)
+    private async Task<MemoryStream> DownloadAsync(HttpResponseMessage initial, string url, CancellationToken token)
     {
         const int maxBytes = 30 * 1024 * 1024;
+        var elapsed = Stopwatch.StartNew();
+        long transferredBytes = 0;
         for (var attempt = 0; ; attempt++)
         {
             using var retry = attempt == 0 ? null
@@ -123,26 +126,48 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
             if (!response.IsSuccessStatusCode) throw new FinancialSourceException("RHP", response.StatusCode);
             if (response.Content.Headers.ContentLength > maxBytes) throw new InvalidDataException("RHP exceeds size limit.");
             var buffer = new MemoryStream();
+            Exception? readFailure = null;
+            var stage = "OpenBody";
             try
             {
                 await using var stream = await response.Content.ReadAsStreamAsync(token);
                 var chunk = new byte[16384];
-                int count;
-                while ((count = await stream.ReadAsync(chunk, token)) > 0)
+                while (true)
                 {
-                    if (buffer.Length + count > maxBytes) throw new InvalidDataException("RHP exceeds size limit.");
+                    int count;
+                    try { count = await stream.ReadAsync(chunk, token); }
+                    catch (Exception error) when (error is IOException or OperationCanceledException)
+                    {
+                        // Record the original read failure even if subsequent stream disposal fails.
+                        readFailure = error;
+                        LogTransferFailure(error, "ReadBody", attempt + 1, buffer.Length,
+                            response.Content.Headers.ContentLength, elapsed.ElapsedMilliseconds, token);
+                        throw;
+                    }
+                    if (count == 0) break;
+                    stage = "CopyBody";
+                    if (buffer.Length + count > maxBytes || transferredBytes + count > maxBytes)
+                        throw new InvalidDataException("RHP exceeds transfer size limit.");
                     buffer.Write(chunk, 0, count);
+                    transferredBytes += count;
                 }
+                stage = "DisposeBody";
                 if (response.Content.Headers.ContentLength is { } expectedLength && expectedLength != buffer.Length)
                     throw new FinancialDocumentException(FinancialDocumentFailure.IncompleteDownload,
                         buffer.GetBuffer().AsSpan(0, (int)buffer.Length), response.Content.Headers.ContentType?.MediaType);
                 return buffer;
             }
-            catch (HttpIOException) when (retryInterrupted && attempt == 0 && !token.IsCancellationRequested)
+            catch (Exception error) when (error is IOException or OperationCanceledException)
             {
+                var failedDuringRead = ReferenceEquals(readFailure, error);
+                if (!failedDuringRead)
+                    LogTransferFailure(error, readFailure is null ? stage : "DisposeBody", attempt + 1, buffer.Length,
+                        response.Content.Headers.ContentLength, elapsed.ElapsedMilliseconds, token);
                 buffer.Dispose();
-                initial.Dispose();
-                logger.LogWarning("RHP transfer interrupted; retrying once within the existing download deadline.");
+                token.ThrowIfCancellationRequested();
+                if (!failedDuringRead || attempt != 0 || !FinancialTransferPolicy.CanRetry(FinancialTransferPolicy.Classify(error, token))) throw;
+                response.Dispose();
+                logger.LogWarning("RHP body read interrupted; retrying once within the original download deadline and byte budget.");
                 await Task.Delay(TimeSpan.FromSeconds(2), token);
             }
             catch
@@ -151,6 +176,18 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
                 throw;
             }
         }
+    }
+
+    private void LogTransferFailure(Exception error, string stage, int attempt, long bufferedBytes,
+        long? declaredLength, long elapsedMs, CancellationToken token)
+    {
+        var category = FinancialTransferPolicy.Classify(error, token);
+        var retryEligible = stage == "ReadBody" && attempt == 1 && FinancialTransferPolicy.CanRetry(category);
+        // Fixed enums/scalars only. Never pass the exception, URL, body or provider text to logging.
+        logger.Log(retryEligible || category == FinancialTransferCategory.Cancelled ? LogLevel.Warning : LogLevel.Error,
+            new EventId(2004, "SourceDiagnostic"),
+            "RHP transfer interruption Stage={Stage} Attempt={Attempt} BufferedBytes={BufferedBytes} DeclaredLength={DeclaredLength} ElapsedMs={ElapsedMs} Category={Category} RetryEligible={RetryEligible}",
+            stage, attempt, bufferedBytes, declaredLength, elapsedMs, category.ToString(), retryEligible);
     }
 
     public static bool AllowedRhp(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri)
