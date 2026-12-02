@@ -12,6 +12,7 @@ public sealed class FinancialSourceMetadataTests
     private const string Slug = "integris-medtech-limited-ipo";
     private const string Issuer = "Integris Medtech IPO";
     private const string Filing = "https://www.sebi.gov.in/filings/public-issues/nov-2026/integris-medtech-limited-rhp_98912.html";
+    private const string Staging = "Host=aws-0-ap-southeast-1.pooler.supabase.com;Port=5432;Database=postgres;Username=onlyipo_scheduler.khkmdkyepgktwuqhvqwt;Password=private-test-only;SSL Mode=VerifyFull;Root Certificate=/tmp/onlyipo-supabase-ca.crt";
     private static readonly DateTimeOffset Captured = DateTimeOffset.Parse("2026-12-02T04:20:29Z");
 
     [Theory]
@@ -85,6 +86,43 @@ public sealed class FinancialSourceMetadataTests
         foreach (var mode in new[] { "--run-once", "--financials-backfill", "--tracking-once", "--news-publish", "private-token" })
             Assert.Throws<InvalidOperationException>(() => FinancialSourceMetadata.ValidateInvocation([FinancialSourceMetadata.Mode, mode], "Staging"));
     }
+
+    [Fact]
+    public void Documented_staging_identity_and_verified_CA_configuration_is_accepted() =>
+        FinancialSourceMetadata.ValidateStagingConnection(Staging);
+
+    [Theory]
+    [InlineData("Host", "localhost")]
+    [InlineData("Host", "aws-0-ap-south-1.pooler.supabase.com")]
+    [InlineData("Port", "6543")]
+    [InlineData("Database", "other")]
+    [InlineData("Username", "postgres.khkmdkyepgktwuqhvqwt")]
+    [InlineData("Username", "onlyipo_api.khkmdkyepgktwuqhvqwt")]
+    [InlineData("Username", "youripo_scheduler.vzbrqhpqawyenwxauztq")]
+    [InlineData("Password", "")]
+    [InlineData("SSL Mode", "Disable")]
+    [InlineData("SSL Mode", "Prefer")]
+    [InlineData("SSL Mode", "Require")]
+    [InlineData("SSL Mode", "VerifyCA")]
+    [InlineData("Root Certificate", "")]
+    [InlineData("Root Certificate", "/tmp/private-test-only.crt")]
+    public async Task Cli_entry_rejects_wrong_identity_or_TLS_before_any_connection(string key, string value)
+    {
+        var settings = new NpgsqlConnectionStringBuilder(Staging) { [key] = value };
+        var reports = new List<string>();
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            FinancialSourceMetadata.RunAsync(settings.ConnectionString, reports.Add, default));
+        Assert.Empty(reports);
+        Assert.DoesNotContain("private-", error.Message);
+        Assert.Null(error.InnerException);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("not a connection string")]
+    public void Missing_or_malformed_staging_configuration_is_rejected(string? value) =>
+        Assert.Throws<InvalidOperationException>(() => FinancialSourceMetadata.ValidateStagingConnection(value));
 
     [Theory]
     [InlineData("")]
@@ -164,7 +202,7 @@ public sealed class FinancialSourceMetadataTests
                 }
             }
             var reports = new List<string>();
-            Assert.Equal(0, await FinancialSourceMetadata.RunAsync(settings.ConnectionString, reports.Add, default));
+            Assert.Equal(0, await FinancialSourceMetadata.ReadAndReportAsync(settings.ConnectionString, reports.Add, default));
             Assert.Equal(3, reports.Count);
             Assert.All(reports, line => { Assert.DoesNotContain("private-token", line); Assert.Contains(Hash(Filing), line); });
             await using (var canary = db.CreateCommand("SELECT count(*) FROM public.must_not_write"))
@@ -172,10 +210,26 @@ public sealed class FinancialSourceMetadataTests
             await using (var mutateFixture = db.CreateCommand("UPDATE public.snapshot_rows SET \"PayloadJson\" = jsonb_set(\"PayloadJson\", '{data,rhp_url}', to_jsonb(@url::text)) WHERE \"SourceRecordId\" = @slug"))
             { mutateFixture.Parameters.AddWithValue("url", Filing + "?token=private-token-signed"); mutateFixture.Parameters.AddWithValue("slug", Slug); await mutateFixture.ExecuteNonQueryAsync(); }
             reports.Clear();
-            Assert.Equal(1, await FinancialSourceMetadata.RunAsync(settings.ConnectionString, reports.Add, default));
+            Assert.Equal(1, await FinancialSourceMetadata.ReadAndReportAsync(settings.ConnectionString, reports.Add, default));
             Assert.Equal(3, reports.Count);
             Assert.All(reports, line => Assert.DoesNotContain("private-token", line));
             Assert.Contains(reports, line => line.Contains("url_withheld", StringComparison.Ordinal));
+
+            // A truncated prefix would pass issuerName.Trim(); reject the whole oversized field instead.
+            await using (var oversizedIdentity = db.CreateCommand("UPDATE public.snapshot_rows SET \"PayloadJson\" = jsonb_set(jsonb_set(\"PayloadJson\", '{data,name}', to_jsonb(@name::text)), '{data,rhp_url}', to_jsonb(@url::text)) WHERE \"SourceRecordId\" = @slug"))
+            {
+                oversizedIdentity.Parameters.AddWithValue("name", Issuer.PadRight(256) + "Different issuer");
+                oversizedIdentity.Parameters.AddWithValue("url", Filing);
+                oversizedIdentity.Parameters.AddWithValue("slug", Slug);
+                await oversizedIdentity.ExecuteNonQueryAsync();
+            }
+            reports.Clear();
+            Assert.Equal(1, await FinancialSourceMetadata.ReadAndReportAsync(settings.ConnectionString, reports.Add, default));
+            Assert.Equal(3, reports.Count);
+            using var rejected = JsonDocument.Parse(reports.Single(line => line.Contains(Slug, StringComparison.Ordinal)));
+            Assert.Equal("identity_mismatch", rejected.RootElement.GetProperty("evidenceState").GetString());
+            Assert.Equal(JsonValueKind.Null, rejected.RootElement.GetProperty("publicPath").ValueKind);
+            Assert.DoesNotContain("Different issuer", string.Join('\n', reports));
         }
         finally
         {

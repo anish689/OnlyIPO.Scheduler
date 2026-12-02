@@ -24,7 +24,29 @@ public static class FinancialSourceMetadata
             throw new InvalidOperationException("Source metadata requires the standalone staging diagnostic mode.");
     }
 
-    public static async Task<int> RunAsync(string? connectionString, Action<string> report, CancellationToken token)
+    public static void ValidateStagingConnection(string? connectionString)
+    {
+        NpgsqlConnectionStringBuilder settings;
+        try { settings = new NpgsqlConnectionStringBuilder(connectionString); }
+        catch (ArgumentException) { throw new InvalidOperationException("Invalid diagnostic database configuration."); }
+
+        // Documented staging session-pooler identity; never accept a caller-selected target or CA.
+        if (settings.Host != "aws-0-ap-southeast-1.pooler.supabase.com" || settings.Port != 5432
+            || settings.Database != "postgres" || settings.Username != "onlyipo_scheduler.khkmdkyepgktwuqhvqwt"
+            || string.IsNullOrWhiteSpace(settings.Password) || settings.SslMode != SslMode.VerifyFull
+            || settings.RootCertificate != "/tmp/onlyipo-supabase-ca.crt")
+            throw new InvalidOperationException("Diagnostic staging identity or verified TLS configuration is invalid.");
+    }
+
+    public static Task<int> RunAsync(string? connectionString, Action<string> report, CancellationToken token)
+    {
+        ValidateStagingConnection(connectionString);
+        return ReadAndReportAsync(connectionString!, report, token);
+    }
+
+    // Test assembly can exercise the same read-only query with a disposable local database.
+    // The CLI always enters through RunAsync's staging/TLS guard; there is no runtime override.
+    internal static async Task<int> ReadAndReportAsync(string connectionString, Action<string> report, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(connectionString)) throw new InvalidOperationException("Diagnostic database configuration is required.");
         var settings = new NpgsqlConnectionStringBuilder(connectionString)
@@ -59,7 +81,9 @@ public static class FinancialSourceMetadata
                        ('travelstack-tech-limited-ipo')
             )
             SELECT t.slug, i."Id" IS NOT NULL, s."CapturedAtUtc",
-                   left(s."SourceRecordId", 256), left(s.data->>'id', 256), left(s.data->>'name', 256),
+                   CASE WHEN octet_length(s."SourceRecordId") <= 256 THEN s."SourceRecordId" END,
+                   CASE WHEN octet_length(s.data->>'id') <= 256 THEN s.data->>'id' END,
+                   CASE WHEN octet_length(s.data->>'name') <= 256 THEN s.data->>'name' END,
                    CASE WHEN octet_length(s.data->>'rhp_url') <= 8192 THEN s.data->>'rhp_url' END,
                    coalesce(octet_length(s.data->>'rhp_url') > 8192, false)
             FROM targets t

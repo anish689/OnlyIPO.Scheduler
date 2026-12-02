@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="IPOOnly.Scheduler.Tests" />
   </ItemGroup>
 
 </Project>
