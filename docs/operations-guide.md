@@ -35,6 +35,23 @@ See [Program.cs](../src/IPOOnly.Scheduler/Program.cs), [SchedulerOptions](../src
 
 These are requested starts, not guarantees or continuous availability monitoring. Manual runs do not satisfy scheduled-refresh acceptance. Concurrent production refreshes serialize rather than cancel; maximum per-partition budgets are 10/10/10/20/30/50 minutes. All status-array entries are overridden deliberately because configuration binding can retain defaults. Watchlist reads are explicitly disabled in hosted tracking. News and general document enrichment are off; financial RHP fallback is a distinct enabled partition.
 
+### Refresh incident diagnosis (reviewed 2 December 2026)
+
+Use existing Actions history and safe partition diagnostics first. Separate absent schedule events, queued/active runs, unsuccessful partitions and source completeness. A later automatic run establishes that a trigger occurred; it does not account for every earlier expected cycle. GitHub creation/start timestamps do not identify the intended cron occurrence. Do not claim a provider scheduling cause from an operational status page alone.
+
+With an authorized GitHub token supplied privately in `GH_TOKEN`, run this from the repository root for metadata-only diagnosis:
+
+```sh
+GITHUB_REPOSITORY=anish689/OnlyIPO.Scheduler REFRESH_ENVIRONMENT=staging node scripts/check-refresh.mjs --read-only
+GITHUB_REPOSITORY=anish689/OnlyIPO.Scheduler REFRESH_ENVIRONMENT=production node scripts/check-refresh.mjs --read-only
+```
+
+`--read-only` reads one bounded Actions run page and at most six job lists, prints the due cycle, observed creation/start times and per-partition results, and exits nonzero when unhealthy. It neither reads nor writes issues and needs only repository/Actions read access. Without that argument the existing watchdog still manages its bot-owned incident. Unknown arguments fail before requests. No provider/database calls, new jobs, retry loop or activation are introduced.
+
+The watchdog rejects a newer skipped, neutral or otherwise unsuccessful partition even if an older run succeeded within the due window. A completed newer run with absent/invalid completion evidence also remains unhealthy. An active newer run can finish while the existing scheduled success is still within the unchanged grace window. All six partitions still need scheduled success; manual and wrong-branch runs cannot close the incident.
+
+See the [2 December investigation](scheduled-refresh-investigation-2026-12-02.md) for run IDs, unchanged response fingerprints, unresolved source metadata and the proposed release sequence. The local diagnostic/checker changes are not proof of hosted recovery.
+
 ## Financial coverage and failure handling
 
 `FinancialBatch` distinguishes populated, unavailable and failed. RHP-specific 403/404/410 retain values and count unavailable coverage without failing the whole job solely for that issuer. Upstox/provider authentication errors, 429, RHP 5xx, database/identity/schema errors and transfer failures are not blanket-converted into success. Never scrape around a restriction, fabricate values or silently select an unreviewed replacement URL.

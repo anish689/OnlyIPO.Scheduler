@@ -23,19 +23,46 @@ export function dueCycle(now, policy = refreshPolicy()) {
   return new Date(Math.max(...candidates.filter(time => time <= cutoff.getTime())));
 }
 
+function scheduledRuns(runs, now) {
+  return runs.filter(run => run.event === 'schedule' && run.head_branch === 'main'
+    && Date.parse(run.created_at) <= now.getTime()).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+}
+
+export function scheduleEvidence(runs, now = new Date(), policy = refreshPolicy()) {
+  const scheduled = scheduledRuns(runs, now);
+  const due = dueCycle(now, policy);
+  const latest = scheduled[0];
+  const timestamp = value => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : 'unknown';
+  return [
+    `Latest due cycle: ${due.toISOString()}.`,
+    `Scheduled runs created in the due window: ${scheduled.filter(run => Date.parse(run.created_at) >= due.getTime()).length} (bounded history).`,
+    latest ? `Latest scheduled run created: ${timestamp(latest.created_at)}; started: ${timestamp(latest.run_started_at)}.`
+      : 'No scheduled run found in the inspected history.',
+    'Creation time is observed Actions metadata, not proof of the intended cron occurrence or the cause of a delayed/missing trigger.'
+  ].join('\n');
+}
+
 export function assessRefresh(runs, jobs, now = new Date(), policy = refreshPolicy()) {
   const due = dueCycle(now, policy);
-  const scheduled = runs.filter(run => run.event === 'schedule' && run.head_branch === 'main'
-    && Date.parse(run.created_at) <= now.getTime()).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const scheduled = scheduledRuns(runs, now);
+  const latest = scheduled[0];
   return partitions.map(partition => {
     const name = `refresh (${partition})`;
     const latestJob = (jobs[scheduled[0]?.id] ?? []).find(job => job.name === name);
     const success = scheduled.find(run => Date.parse(run.created_at) >= due.getTime()
       && (jobs[run.id] ?? []).some(job => job.name === name && job.conclusion === 'success'
         && Date.parse(job.completed_at) <= now.getTime()));
-    const failed = latestJob && ['failure', 'cancelled', 'timed_out', 'action_required'].includes(latestJob.conclusion);
-    return { partition, healthy: Boolean(success) && !failed,
-      reason: failed ? latestJob.conclusion : success ? 'completed' : 'no successful scheduled completion in the due window',
+    // A skipped/neutral/missing result in a completed newer run cannot be
+    // rescued by an older success. An active run may still finish within grace.
+    const failed = latestJob?.conclusion != null && latestJob.conclusion !== 'success';
+    const incomplete = (latest?.status === 'completed' || latest?.conclusion != null)
+      && (!latestJob || latestJob.conclusion == null || !Number.isFinite(Date.parse(latestJob.completed_at))
+        || Date.parse(latestJob.completed_at) > now.getTime());
+    const knownFailures = ['failure', 'cancelled', 'timed_out', 'action_required', 'skipped', 'neutral', 'stale', 'startup_failure'];
+    return { partition, healthy: Boolean(success) && !failed && !incomplete,
+      reason: failed ? (knownFailures.includes(latestJob.conclusion) ? latestJob.conclusion : 'unsuccessful scheduled job')
+        : incomplete ? 'missing partition completion in latest completed scheduled run'
+        : success ? 'completed' : 'no successful scheduled completion in the due window',
       url: scheduled[0]?.html_url ?? null, due: due.toISOString() };
   });
 }
