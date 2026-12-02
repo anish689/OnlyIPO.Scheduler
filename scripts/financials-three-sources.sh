@@ -10,5 +10,5 @@ first=true
 for slug in integris-medtech-limited-ipo tmc-transformers-india-limited-ipo travelstack-tech-limited-ipo; do
   if [ "$first" = false ]; then sleep 1; fi
   first=false
-  Financials__Slug="$slug" dotnet IPOOnly.Scheduler.dll --financials-once
+  Financials__Slug="$slug" Financials__RequireReviewedCoverage=true dotnet IPOOnly.Scheduler.dll --financials-once
 done

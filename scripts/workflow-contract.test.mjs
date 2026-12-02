@@ -11,7 +11,7 @@ test('three-source acceptance is manual, fixed, serial and stops at the first fa
   const directory = mkdtempSync(join(tmpdir(), 'onlyipo-three-sources-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const trace = join(directory, 'calls');
-  writeFileSync(join(directory, 'dotnet'), '#!/usr/bin/env bash\nprintf "%s|%s\\n" "$Financials__Slug" "$*" >> "$TEST_TRACE"\nif [ "$Financials__Slug" = "${TEST_FAIL_SLUG:-}" ]; then exit 7; fi\n', { mode: 0o700 });
+  writeFileSync(join(directory, 'dotnet'), '#!/usr/bin/env bash\ntest "${Financials__RequireReviewedCoverage:-}" = true || exit 91\nprintf "%s|%s\\n" "$Financials__Slug" "$*" >> "$TEST_TRACE"\nif [ "$Financials__Slug" = "${TEST_FAIL_SLUG:-}" ]; then exit 7; fi\n', { mode: 0o700 });
   writeFileSync(join(directory, 'sleep'), '#!/usr/bin/env bash\nprintf "sleep|%s\\n" "$*" >> "$TEST_TRACE"\n', { mode: 0o700 });
   const slugs = ['integris-medtech-limited-ipo', 'tmc-transformers-india-limited-ipo', 'travelstack-tech-limited-ipo'];
   const invoke = (overrides = {}, args = []) => {

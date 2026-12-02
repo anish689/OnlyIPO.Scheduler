@@ -2,7 +2,7 @@ namespace IPOOnly.Scheduler.Financials;
 
 // Reviewed public filing -> official PDF identities from diagnostic 46820839673.
 // Exact ordinal matches only: these do not extend the general document host allowlist.
-internal sealed record ReviewedRhpSource(string Slug, string SourceUrl, string Url, string Sha256);
+internal sealed record ReviewedRhpSource(string Slug, string SourceUrl, string Url, string Sha256, string Basis, int Page);
 
 internal static class ReviewedRhpSources
 {
@@ -10,15 +10,47 @@ internal static class ReviewedRhpSources
     [
         new("integris-medtech-limited-ipo", "https://www.sebi.gov.in/filings/public-issues/nov-2026/integris-medtech-limited-rhp_98912.html",
             "https://integrismedtech.com/wp-content/uploads/2026/11/Integris-Medtech-Limited-RHP.pdf",
-            "b9455ac5a970afd12d7c903f6179a95c81abac25970461bf924116f555fd1d3d"),
+            "b9455ac5a970afd12d7c903f6179a95c81abac25970461bf924116f555fd1d3d", "consolidated", 419),
         new("tmc-transformers-india-limited-ipo", "https://www.sebi.gov.in/filings/public-issues/nov-2026/tmc-transformers-india-limited-rhp_103902.html",
             "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796015464544.pdf",
-            "42eda99f00920fa1a27212fb8e0df80405d21d0c29e3e4927c6791c1162954b1"),
+            "42eda99f00920fa1a27212fb8e0df80405d21d0c29e3e4927c6791c1162954b1", "consolidated", 340),
         new("travelstack-tech-limited-ipo", "https://www.sebi.gov.in/filings/public-issues/nov-2026/travelstack-tech-limited-rhp_103325.html",
             "https://www.nuvama.com/wp-content/uploads/2026/11/TravelStack-RHP-27.11.2026.pdf",
-            "450ef8d13aa9c66b20d473e56c33f1fc6f974b02cd5a1528b42e7c658f931e57")
+            "450ef8d13aa9c66b20d473e56c33f1fc6f974b02cd5a1528b42e7c658f931e57", "standalone", 296)
     ];
 
     internal static ReviewedRhpSource? Find(string? sourceUrl) =>
         Sources.SingleOrDefault(source => string.Equals(source.SourceUrl, sourceUrl, StringComparison.Ordinal));
+
+    internal static ReviewedRhpSource? FindIssuer(string? slug) =>
+        Sources.SingleOrDefault(source => string.Equals(source.Slug, slug, StringComparison.Ordinal));
+
+    internal static void ValidateTargetIdentity(string targetSlug, string? sourceId)
+    {
+        // The selected database row and provider identity must identify the same reviewed issuer.
+        if ((FindIssuer(targetSlug) is not null || FindIssuer(sourceId) is not null)
+            && !string.Equals(targetSlug, sourceId, StringComparison.Ordinal))
+            throw new InvalidDataException("Reviewed financial target identity mismatch.");
+    }
+
+    internal static void RequireSource(string targetSlug, string? sourceId, string? sourceUrl)
+    {
+        var expected = FindIssuer(targetSlug);
+        if (expected is null || sourceId != expected.Slug || sourceUrl != expected.SourceUrl)
+            throw new InvalidDataException("Reviewed financial acceptance source mismatch.");
+    }
+
+    internal static void RequireCoverage(string targetSlug, FinancialFetchResult result)
+    {
+        var expected = FindIssuer(targetSlug);
+        if (expected is null || result.Status != FinancialCoverageStatus.Populated || result.Rows.Count != 6
+            || !FinancialValidation.Usable(result.Rows)
+            || result.Rows.Any(row => row.Source != "RHP" || row.SourceUrl != expected.Url
+                || row.Basis != expected.Basis || row.PageNumber != expected.Page
+                || row.PeriodEnd.Month != 3 || row.PeriodEnd.Day != 31 || row.PeriodEnd.Year is < 2024 or > 2026
+                || row.Metric is not ("revenue_from_operations" or "profit_after_tax")
+                || (row.Metric == "revenue_from_operations" && row.Value < 0))
+            || result.Rows.Select(row => (row.PeriodEnd, row.Metric)).Distinct().Count() != 6)
+            throw new InvalidDataException("Reviewed financial acceptance requires six validated annual observations.");
+    }
 }

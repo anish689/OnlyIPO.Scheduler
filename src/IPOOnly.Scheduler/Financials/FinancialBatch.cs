@@ -45,6 +45,7 @@ public static class FinancialBatch
     public static async Task<FinancialRefreshResult> RefreshAsync(FinancialTarget target, IUpstoxIpoClient ipos,
         FinancialEnrichmentService service, FinancialStore store, CancellationToken token)
     {
+        ReviewedRhpSources.ValidateTargetIdentity(target.Slug, target.SourceId);
         if (target.SourceId is null) return FinancialRefreshResult.Unavailable;
         if (target.SourceId.StartsWith("market:", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Market snapshots cannot identify an IPO detail record.");
