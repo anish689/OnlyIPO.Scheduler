@@ -81,7 +81,7 @@ public sealed class FinancialTests
     {
         var api = new Handler(_ => new(HttpStatusCode.OK) { Content = new StringContent(Json) });
         var pdf = new Handler(_ => throw new InvalidOperationException("Must not download RHP"));
-        Assert.Equal(4, (await Service(api, pdf).FetchAsync("INE002A01018", "https://assets.upstox.com/rhp.pdf", default)).Count);
+        Assert.Equal(4, (await Service(api, pdf).FetchAsync("INE002A01018", "https://assets.upstox.com/rhp.pdf", default)).Rows.Count);
         Assert.Equal(0, pdf.Calls);
     }
 
@@ -91,8 +91,8 @@ public sealed class FinancialTests
         var api = new Handler(request => new(HttpStatusCode.OK) { Content = new StringContent(
             request.RequestUri!.Query.Contains("standalone") ? Json.Replace("consolidated", "standalone") : Empty) });
         var pdf = new Handler(_ => throw new InvalidOperationException());
-        var rows = await Service(api, pdf).FetchAsync("INE002A01018", "https://assets.upstox.com/rhp.pdf", default);
-        Assert.All(rows, x => Assert.Equal("standalone", x.Basis));
+        var result = await Service(api, pdf).FetchAsync("INE002A01018", "https://assets.upstox.com/rhp.pdf", default);
+        Assert.All(result.Rows, x => Assert.Equal("standalone", x.Basis));
         Assert.Equal(2, api.Calls);
         Assert.Equal(0, pdf.Calls);
     }
@@ -131,18 +131,18 @@ public sealed class FinancialTests
         var pdf = new Handler(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(TestPdf()) });
         var api = new Handler(request => new(HttpStatusCode.OK) { Content = new StringContent(
             request.RequestUri!.Query.Contains("standalone") ? Empty.Replace("consolidated", "standalone") : Empty) });
-        var rows = await Service(api, pdf).FetchAsync("INE002A01018", "https://assets.upstox.com/rhp.pdf", default);
-        Assert.Equal(4, rows.Count);
-        Assert.All(rows, x => { Assert.Equal("RHP", x.Source); Assert.Equal(1, x.PageNumber); });
+        var result = await Service(api, pdf).FetchAsync("INE002A01018", "https://assets.upstox.com/rhp.pdf", default);
+        Assert.Equal(4, result.Rows.Count);
+        Assert.All(result.Rows, x => { Assert.Equal("RHP", x.Source); Assert.Equal(1, x.PageNumber); });
     }
 
-    private static byte[] TestPdf()
+    private static byte[] TestPdf(string text = Table)
     {
         var document = new PdfDocumentBuilder();
         var font = document.AddStandard14Font(Standard14Font.Helvetica);
         var page = document.AddPage(PageSize.A4);
         var y = 750;
-        foreach (var line in Table.Split('\n')) { page.AddText(line, 10, new PdfPoint(30, y), font); y -= 24; }
+        foreach (var line in text.Split('\n')) { page.AddText(line, 10, new PdfPoint(30, y), font); y -= 24; }
         return document.Build();
     }
 
@@ -165,7 +165,7 @@ public sealed class FinancialTests
         Assert.DoesNotContain("private-token", error.ToString());
         Assert.Equal(1, pdf.Calls);
         var result = await FinancialBatch.RunAsync([new(Guid.NewGuid(), "fixture", "fixture")],
-            (_, _) => Task.FromException<int>(error), _ => { }, TimeSpan.Zero, default);
+            (_, _) => Task.FromException<FinancialRefreshResult>(error), _ => { }, TimeSpan.Zero, default);
         Assert.Equal(1, result.Failed);
         Assert.Equal(0, result.Unavailable);
     }
@@ -197,7 +197,7 @@ public sealed class FinancialTests
             return response;
         });
         Assert.Equal(4, (await Service(new Handler(_ => throw new Exception()), pdf)
-            .FetchAsync(null, "https://assets.upstox.com/rhp.pdf", default)).Count);
+            .FetchAsync(null, "https://assets.upstox.com/rhp.pdf", default)).Rows.Count);
     }
 
     private const string Broken = "https://assets.upstox.com/broken.pdf";
@@ -219,7 +219,7 @@ public sealed class FinancialTests
         if (alwaysFails)
             await Assert.ThrowsAsync<HttpIOException>(() => service.FetchAsync(null, Broken, default));
         else
-            Assert.Equal(4, (await service.FetchAsync(null, Broken, default)).Count);
+            Assert.Equal(4, (await service.FetchAsync(null, Broken, default)).Rows.Count);
         Assert.Equal(2, downloads);
         Assert.Equal(3, pdf.Calls);
     }
@@ -253,10 +253,10 @@ public sealed class FinancialTests
         var bytes = TestPdf();
         var pdf = new Handler(request => request.RequestUri!.AbsoluteUri == Broken
             ? new(status) : new(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
-        var rows = await Service(new Handler(_ => throw new Exception()), pdf, Replacement(bytes)).FetchAsync(null, Broken, default);
-        Assert.Equal(4, rows.Count);
+        var result = await Service(new Handler(_ => throw new Exception()), pdf, Replacement(bytes)).FetchAsync(null, Broken, default);
+        Assert.Equal(4, result.Rows.Count);
         Assert.Equal(2, pdf.Calls);
-        Assert.All(rows, x => Assert.Equal(Official, x.SourceUrl));
+        Assert.All(result.Rows, x => Assert.Equal(Official, x.SourceUrl));
     }
 
     [Theory]
@@ -315,6 +315,102 @@ public sealed class FinancialTests
     }
 
     private const string Empty = """{"status":"success","data":{"type":"consolidated","time_period":"yearly","units_in":"crore","income_statement":[]}}""";
+    [Theory]
+    [InlineData("integris-medtech-limited-rhp_98912.html", "https://integrismedtech.com/wp-content/uploads/2026/11/Integris-Medtech-Limited-RHP.pdf", "b9455ac5a970afd12d7c903f6179a95c81abac25970461bf924116f555fd1d3d")]
+    [InlineData("tmc-transformers-india-limited-rhp_103902.html", "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796015464544.pdf", "42eda99f00920fa1a27212fb8e0df80405d21d0c29e3e4927c6791c1162954b1")]
+    [InlineData("travelstack-tech-limited-rhp_103325.html", "https://www.nuvama.com/wp-content/uploads/2026/11/TravelStack-RHP-27.11.2026.pdf", "450ef8d13aa9c66b20d473e56c33f1fc6f974b02cd5a1528b42e7c658f931e57")]
+    public async Task Exact_reviewed_filing_skips_HTML_and_rejects_changed_PDF(string filing, string target, string hash)
+    {
+        var source = "https://www.sebi.gov.in/filings/public-issues/nov-2026/" + filing;
+        var mapping = ReviewedRhpSources.Find(source)!;
+        Assert.Equal(target, mapping.Url); Assert.Equal(hash, mapping.Sha256);
+        var pdf = new Handler(request =>
+        {
+            Assert.Equal(target, request.RequestUri!.AbsoluteUri);
+            return new(HttpStatusCode.OK) { Content = new ByteArrayContent(TestPdf()) };
+        });
+        // Even configuration cannot replace the compiled reviewed tuple or its checksum.
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => Service(new Handler(_ => throw new Exception()), pdf,
+            Replacement(TestPdf(), "https://private.invalid/override.pdf", source)).FetchAsync(null, source, default, mapping.Slug));
+        Assert.Contains("checksum mismatch", error.Message);
+        Assert.Equal(1, pdf.Calls);
+        foreach (var changed in new[] { source + "?other", source + "#other", source + "/", source.Replace("https:", "http:"),
+            source.Replace("www.sebi.gov.in", "www.sebi.gov.in.evil.test"), source.Replace("https://", "https://user@"),
+            source.Replace("nov-2026", "NOV-2026"), target })
+            Assert.Null(ReviewedRhpSources.Find(changed));
+    }
+
+    [Theory]
+    [InlineData("https://integrismedtech.com/wp-content/uploads/2026/11/Integris-Medtech-Limited-RHP.pdf")]
+    [InlineData("https://www.nuvama.com/wp-content/uploads/2026/11/TravelStack-RHP-27.11.2026.pdf")]
+    public async Task Reviewed_hosts_are_not_globally_allowed_even_for_direct_target_input(string target)
+    {
+        Assert.False(FinancialEnrichmentService.AllowedRhp(target));
+        Assert.False(FinancialEnrichmentService.AllowedRhp(target + "?other"));
+        var pdf = new Handler(_ => throw new Exception("Must not request unreviewed input"));
+        var result = await Service(new Handler(_ => throw new Exception()), pdf).FetchAsync(null, target, default);
+        Assert.Equal(FinancialCoverageStatus.Unavailable, result.Status);
+        Assert.Empty(result.Rows); Assert.Equal(0, pdf.Calls);
+    }
+
+    [Fact]
+    public async Task Unknown_filing_HTML_remains_failed_without_fallback_or_retry()
+    {
+        var pdf = new Handler(_ => new(HttpStatusCode.OK) { Content = new StringContent("<html>unknown</html>") });
+        var error = await Assert.ThrowsAsync<FinancialDocumentException>(() => Service(new Handler(_ => throw new Exception()), pdf)
+            .FetchAsync(null, "https://www.sebi.gov.in/filings/public-issues/nov-2026/unknown_1.html", default));
+        Assert.Equal(FinancialDocumentFailure.MissingPdfHeader, error.Reason);
+        Assert.Equal(1, pdf.Calls);
+    }
+
+    [Fact]
+    public async Task Reviewed_target_redirect_is_failure_without_following_location()
+    {
+        var pdf = new Handler(_ => new(HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://private.invalid/redirect") } });
+        var error = await Assert.ThrowsAsync<FinancialSourceException>(() => Service(new Handler(_ => throw new Exception()), pdf)
+            .FetchAsync(null, "https://www.sebi.gov.in/filings/public-issues/nov-2026/integris-medtech-limited-rhp_98912.html", default, "integris-medtech-limited-ipo"));
+        Assert.Equal(HttpStatusCode.Redirect, error.StatusCode); Assert.Equal(1, pdf.Calls);
+    }
+
+    [Fact]
+    public async Task Reviewed_target_interruption_has_no_retry()
+    {
+        var pdf = new Handler(_ => new(HttpStatusCode.OK) { Content = new StreamContent(new InterruptedStream()) });
+        await Assert.ThrowsAsync<HttpIOException>(() => Service(new Handler(_ => throw new Exception()), pdf)
+            .FetchAsync(null, "https://www.sebi.gov.in/filings/public-issues/nov-2026/travelstack-tech-limited-rhp_103325.html", default, "travelstack-tech-limited-ipo"));
+        Assert.Equal(1, pdf.Calls);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("tmc-transformers-india-limited-ipo")]
+    [InlineData("integris-medtech-limited-ipo ")]
+    public async Task Reviewed_mapping_requires_exact_issuer_identity_before_any_request(string? sourceId)
+    {
+        var api = new Handler(_ => throw new Exception("Must not request API"));
+        var pdf = new Handler(_ => throw new Exception("Must not request PDF"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Service(api, pdf).FetchAsync("INE002A01018",
+            "https://www.sebi.gov.in/filings/public-issues/nov-2026/integris-medtech-limited-rhp_98912.html", default, sourceId));
+        Assert.Equal(0, api.Calls); Assert.Equal(0, pdf.Calls);
+    }
+
+    [Fact]
+    public async Task Valid_unsupported_PDF_is_explicit_coverage_and_cannot_write_values()
+    {
+        var pdf = new Handler(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(TestPdf("Unsupported table layout; no inferred amounts")) });
+        var result = await Service(new Handler(_ => throw new Exception()), pdf).FetchAsync(null, "https://assets.upstox.com/rhp.pdf", default);
+        Assert.Equal(FinancialCoverageStatus.UnsupportedTables, result.Status);
+        Assert.Empty(result.Rows);
+        // Null data source proves empty coverage cannot even open a persistence connection.
+        await new FinancialStore(null!).SaveAsync(Guid.NewGuid(), result.Rows, default);
+        var reports = new List<string>();
+        var batch = await FinancialBatch.RunAsync([new(Guid.NewGuid(), "unsupported", "unsupported")],
+            (_, _) => Task.FromResult(new FinancialRefreshResult(result.Rows.Count, result.Status)), reports.Add, TimeSpan.Zero, default);
+        Assert.Equal(new FinancialBatchResult(1, 0, 0, 0, 1), batch);
+        Assert.Contains(reports, line => line.Contains("validated PDF; unsupported financial tables; existing values retained"));
+        Assert.Contains(reports, line => line.Contains("1 unsupported tables; 0 failed"));
+    }
+
     private static IReadOnlyList<FinancialObservation> ParseTable(string text) => new RhpFinancialParser().Parse([new PdfPageText(12, text)], "https://assets.upstox.com/rhp.pdf", At);
     private static FinancialEnrichmentService Service(Handler api, Handler pdf, IConfiguration? configuration = null) => new(
         new UpstoxFinancialClient(new HttpClient(api), Options.Create(new UpstoxOptions { AnalyticsToken = "test-only" })),

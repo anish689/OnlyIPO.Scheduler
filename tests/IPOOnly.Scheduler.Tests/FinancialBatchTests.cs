@@ -5,6 +5,7 @@ namespace IPOOnly.Scheduler.Tests;
 
 public sealed class FinancialBatchTests
 {
+    private static Task<FinancialRefreshResult> Count(int count) => Task.FromResult(new FinancialRefreshResult(count, count > 0 ? FinancialCoverageStatus.Populated : FinancialCoverageStatus.Unavailable));
     private static FinancialTarget Target(string slug) => new(Guid.NewGuid(), slug, slug);
 
     [Fact]
@@ -34,7 +35,7 @@ public sealed class FinancialBatchTests
     [Fact]
     public async Task Missing_source_identity_is_unavailable_without_a_provider_request()
     {
-        Assert.Equal(0, await FinancialBatch.RefreshAsync(new(Guid.NewGuid(), "missing", null), null!, null!, null!, default));
+        Assert.Equal(FinancialRefreshResult.Unavailable, await FinancialBatch.RefreshAsync(new(Guid.NewGuid(), "missing", null), null!, null!, null!, default));
     }
 
     [Fact]
@@ -45,7 +46,7 @@ public sealed class FinancialBatchTests
         var result = await FinancialBatch.RunAsync([Target("first"), Target("broken"), Target("empty"), Target("last")],
             (target, _) => { visited.Add(target.Slug); return target.Slug switch {
                 "broken" => throw new HttpRequestException("private request details", null, HttpStatusCode.ServiceUnavailable),
-                "empty" => Task.FromResult(0), _ => Task.FromResult(12) }; }, messages.Add, TimeSpan.Zero, default);
+                "empty" => Count(0), _ => Count(12) }; }, messages.Add, TimeSpan.Zero, default);
         Assert.Equal(new FinancialBatchResult(4, 2, 1, 1), result);
         Assert.Equal(new[] { "first", "broken", "empty", "last" }, visited);
         Assert.Contains(messages, x => x.Contains("HTTP 503"));
@@ -73,7 +74,7 @@ public sealed class FinancialBatchTests
         var messages = new List<string>();
         var result = await FinancialBatch.RunAsync([Target("restricted"), Target("next")],
             (target, _) => target.Slug == "restricted"
-                ? throw new FinancialSourceException("RHP", status) : Task.FromResult(12),
+                ? throw new FinancialSourceException("RHP", status) : Count(12),
             messages.Add, TimeSpan.Zero, default);
         Assert.Equal(new FinancialBatchResult(2, 1, 1, 0), result);
         Assert.Contains(messages, x => x.Contains($"no validated coverage (RHP HTTP {(int)status}); existing values retained"));

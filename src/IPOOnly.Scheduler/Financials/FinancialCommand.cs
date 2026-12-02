@@ -20,9 +20,10 @@ public static class FinancialCommand
         var detail = (await ipos.GetIpoDetailAsync(sourceId, token)).Payload.Data;
         if (detail is null || detail.Id != sourceId) throw new InvalidDataException("IPO identity mismatch.");
         Console.WriteLine($"Financial source identity: {detail.Id}; ISIN {detail.Isin ?? "not supplied"}.");
-        var rows = await service.FetchAsync(detail.Isin, detail.RhpUrl, token);
+        var result = await service.FetchAsync(detail.Isin, detail.RhpUrl, token, detail.Id);
+        var rows = result.Rows;
         if (!preview) await store.SaveAsync(id, rows, token);
-        Console.WriteLine($"{slug}: {rows.Count} validated observations. {(preview ? "Preview only; database unchanged." : "Empty coverage retains last-known-good data.")}");
+        Console.WriteLine($"{slug}: coverage={result.Status}; {rows.Count} validated observations. {(preview ? "Preview only; database unchanged." : "Empty coverage retains last-known-good data.")}");
         foreach (var row in rows.OrderBy(x => x.PeriodEnd).ThenBy(x => x.Metric))
             Console.WriteLine($"{row.Source} | {row.Basis} | {row.PeriodEnd:yyyy-MM-dd} | {row.Metric} | {row.Value} {row.Currency} {row.Unit}");
     }

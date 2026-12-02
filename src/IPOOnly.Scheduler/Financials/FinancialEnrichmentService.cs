@@ -21,9 +21,10 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
             var isin = detail?.Isin ?? summary.Isin;
             if (!string.IsNullOrWhiteSpace(detail?.Isin) && !string.IsNullOrWhiteSpace(summary.Isin) && detail.Isin != summary.Isin)
                 throw new InvalidDataException("IPO identity mismatch.");
-            var rows = await FetchAsync(isin, detail?.RhpUrl, token);
-            await store.SaveAsync(ipoId, rows, token);
-            logger.LogInformation("Financial enrichment: {Count} observations for {IpoId}.", rows.Count, ipoId);
+            if (detail is not null && detail.Id != summary.Id) throw new InvalidDataException("IPO identity mismatch.");
+            var result = await FetchAsync(isin, detail?.RhpUrl, token, summary.Id);
+            await store.SaveAsync(ipoId, result.Rows, token);
+            logger.LogInformation("Financial enrichment: {Count} observations; coverage={Coverage} for {IpoId}.", result.Rows.Count, result.Status, ipoId);
         }
         catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
         {
@@ -32,22 +33,26 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
         }
     }
 
-    public async Task<IReadOnlyList<FinancialObservation>> FetchAsync(string? isin, string? rhpUrl, CancellationToken token)
+    public async Task<FinancialFetchResult> FetchAsync(string? isin, string? rhpUrl, CancellationToken token, string? sourceId = null)
     {
+        var reviewed = ReviewedRhpSources.Find(rhpUrl);
+        if (reviewed is not null && !string.Equals(sourceId, reviewed.Slug, StringComparison.Ordinal))
+            throw new InvalidDataException("Reviewed RHP issuer identity mismatch.");
         // Authentication/network/schema failures throw; only confirmed empty coverage invokes fallback.
         var rows = string.IsNullOrWhiteSpace(isin) ? [] : await upstox.FetchAsync(isin, token);
-        if (FinancialValidation.Usable(rows)) return rows;
-        if (!AllowedRhp(rhpUrl)) return [];
+        if (FinancialValidation.Usable(rows)) return new(rows, FinancialCoverageStatus.Populated);
+        if (!AllowedRhp(rhpUrl)) return new([], FinancialCoverageStatus.Unavailable);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-        deadline.CancelAfter(TimeSpan.FromSeconds(45));
+        deadline.CancelAfter(reviewed is null ? TimeSpan.FromSeconds(45) : TimeSpan.FromMinutes(3));
         token = deadline.Token;
-        using var primary = await documents.GetAsync(rhpUrl, HttpCompletionOption.ResponseHeadersRead, token);
-        var replacement = primary.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound
+        // Known filing pages are never fetched; only the exact reviewed target is requested.
+        using var primary = await documents.GetAsync(reviewed?.Url ?? rhpUrl, HttpCompletionOption.ResponseHeadersRead, token);
+        var replacement = reviewed is null && primary.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound
             ? configuration.GetSection("Financials:RhpReplacements").GetChildren()
                 .SingleOrDefault(x => string.Equals(x["SourceUrl"], rhpUrl, StringComparison.Ordinal))
             : null;
         var replacementUrl = replacement?["Url"];
-        var expectedHash = replacement?["Sha256"];
+        var expectedHash = reviewed?.Sha256 ?? replacement?["Sha256"];
         if (replacement is not null && (!AllowedRhp(replacementUrl) || expectedHash?.Length != 64
             || !expectedHash.All(Uri.IsHexDigit)))
             throw new InvalidDataException("Invalid reviewed RHP replacement configuration.");
@@ -58,14 +63,15 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
             : await documents.GetAsync(replacementUrl, HttpCompletionOption.ResponseHeadersRead, token);
         var response = alternate ?? primary;
         if (!response.IsSuccessStatusCode) throw new FinancialSourceException("RHP", response.StatusCode);
-        var sourceUrl = alternate is null ? rhpUrl! : replacementUrl!;
-        using var buffer = await DownloadAsync(response, sourceUrl, token);
-        if (alternate is not null)
+        var sourceUrl = reviewed?.Url ?? (alternate is null ? rhpUrl! : replacementUrl!);
+        using var buffer = await DownloadAsync(response, sourceUrl, token, retryInterrupted: reviewed is null);
+        if (expectedHash is not null)
         {
             var actualHash = Convert.ToHexString(SHA256.HashData(buffer.GetBuffer().AsSpan(0, (int)buffer.Length)));
             if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Reviewed RHP replacement checksum mismatch.");
-            logger.LogInformation("Using checksum-verified official RHP replacement after provider HTTP {Status}.", (int)primary.StatusCode);
+            if (reviewed is not null) logger.LogInformation("Using checksum-verified official PDF for an exactly reviewed filing page.");
+            else logger.LogInformation("Using checksum-verified official RHP replacement after provider HTTP {Status}.", (int)primary.StatusCode);
         }
         var bytes = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
         if (bytes[..Math.Min(1024, bytes.Length)].IndexOf("%PDF-"u8) < 0)
@@ -90,10 +96,13 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
             throw new FinancialDocumentException(FinancialDocumentFailure.InvalidPdf, bytes,
                 response.Content.Headers.ContentType?.MediaType);
         }
-        return parser.Parse(pages, sourceUrl, DateTimeOffset.UtcNow);
+        var parsed = parser.Parse(pages, sourceUrl, DateTimeOffset.UtcNow);
+        return FinancialValidation.Usable(parsed)
+            ? new(parsed, FinancialCoverageStatus.Populated)
+            : new([], FinancialCoverageStatus.UnsupportedTables);
     }
 
-    private async Task<MemoryStream> DownloadAsync(HttpResponseMessage initial, string url, CancellationToken token)
+    private async Task<MemoryStream> DownloadAsync(HttpResponseMessage initial, string url, CancellationToken token, bool retryInterrupted)
     {
         const int maxBytes = 30 * 1024 * 1024;
         for (var attempt = 0; ; attempt++)
@@ -119,7 +128,7 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
                         buffer.GetBuffer().AsSpan(0, (int)buffer.Length), response.Content.Headers.ContentType?.MediaType);
                 return buffer;
             }
-            catch (HttpIOException) when (attempt == 0 && !token.IsCancellationRequested)
+            catch (HttpIOException) when (retryInterrupted && attempt == 0 && !token.IsCancellationRequested)
             {
                 buffer.Dispose();
                 initial.Dispose();
