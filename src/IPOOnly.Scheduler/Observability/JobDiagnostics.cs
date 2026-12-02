@@ -33,5 +33,5 @@ public static class JobDiagnostics
         }
     }
 
-    public static string JobName(string[] args) => args.FirstOrDefault(x => new[] { "--run-once", "--tracking-once", "--financials-once", "--financials-preview", "--financials-backfill", "--news-once", "--news-worker", "--news-review", "--news-publish", "--news-withdraw", "--news-upstox-check" }.Contains(x)) ?? "worker";
+    public static string JobName(string[] args) => args.FirstOrDefault(x => new[] { "--run-once", "--tracking-once", "--financials-once", "--financials-preview", "--financials-backfill", "--financial-source-metadata", "--news-once", "--news-worker", "--news-review", "--news-publish", "--news-withdraw", "--news-upstox-check" }.Contains(x)) ?? "worker";
 }

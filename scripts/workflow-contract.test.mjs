@@ -59,3 +59,26 @@ test('staging remains serial with independent concurrency and credentials', () =
   assert.ok(source.includes('secrets.STAGING_DATABASE_CONNECTION'));
   assert.doesNotMatch(source, /secrets\.PRODUCTION_/);
 });
+
+test('source metadata is manual main-only, pinned, read-only and secret-minimal', () => {
+  const source = workflow('financial-source-metadata');
+  assert.match(source, /^  workflow_dispatch:$/m);
+  assert.doesNotMatch(source, /schedule:|workflow_run:|pull_request:|inputs:|upload-artifact|issues:|actions:|:\s*write\b|write-all|PRODUCTION_|UPSTOX_TOKEN/i);
+  assert.ok(source.includes("if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'"));
+  assert.match(source, /^    environment: staging$/m);
+  assert.match(source, /^  group: onlyipo-staging-refresh$/m);
+  assert.match(source, /^  cancel-in-progress: false$/m);
+  assert.match(source, /^  contents: read$/m);
+  assert.match(source, /^    timeout-minutes: 5$/m);
+  assert.deepEqual([...source.matchAll(/secrets\.([A-Z_]+)/g)].map(match => match[1]), ['STAGING_DATABASE_CONNECTION']);
+  assert.ok(source.includes('actions/checkout@11d5960a326750d5838078e36cf38b85af677262'));
+  assert.ok(source.includes('actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9'));
+  assert.ok(source.includes('ref: ${{ github.sha }}'));
+  assert.ok(source.includes('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"'));
+  assert.ok(source.includes('persist-credentials: false'));
+  assert.ok(source.includes('dotnet IPOOnly.Scheduler.dll --financial-source-metadata'));
+  assert.ok(source.includes('700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7'));
+  assert.doesNotMatch(source, /--financials-backfill|--run-once|--tracking-once/);
+  const program = readFileSync(new URL('../src/IPOOnly.Scheduler/Program.cs', import.meta.url), 'utf8');
+  assert.ok(program.indexOf('FinancialSourceMetadata.RunAsync') < program.indexOf('Host.CreateApplicationBuilder'));
+});

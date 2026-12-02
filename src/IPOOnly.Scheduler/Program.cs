@@ -24,6 +24,16 @@ Environment.ExitCode = await JobDiagnostics.RunAsync(JobDiagnostics.JobName(args
 
 static async Task RunSchedulerAsync(string[] args)
 {
+// Isolated read-only diagnostic: no host, provider options/clients or workers.
+if (args.Contains(IPOOnly.Scheduler.Financials.FinancialSourceMetadata.Mode))
+{
+    IPOOnly.Scheduler.Financials.FinancialSourceMetadata.ValidateInvocation(args, Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"));
+    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+    Environment.ExitCode = await IPOOnly.Scheduler.Financials.FinancialSourceMetadata.RunAsync(
+        Environment.GetEnvironmentVariable("ConnectionStrings__IPOOnlyDatabase"), Console.WriteLine, deadline.Token);
+    return;
+}
+
 var builder = Host.CreateApplicationBuilder(args.Where(x => x is not ("--financials-once" or "--financials-preview" or "--financials-backfill")).ToArray());
 
 builder.Logging.ClearProviders();
