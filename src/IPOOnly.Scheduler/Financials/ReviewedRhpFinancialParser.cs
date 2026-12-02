@@ -1,0 +1,211 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using UglyToad.PdfPig;
+
+namespace IPOOnly.Scheduler.Financials;
+
+/// <summary>Exact-document table adapters; see docs/reviewed-rhp-parser.md for review provenance.</summary>
+public static class ReviewedRhpFinancialParser
+{
+    /// <summary>
+    /// The caller must hash the exact bytes opened as <paramref name="pdf"/>. Null permits the
+    /// existing parser only for an unknown hash. Known-document failures must not fall back.
+    /// No I/O other than reading the supplied PDF is performed. Source URLs are compared ordinally.
+    /// </summary>
+    public static IReadOnlyList<FinancialObservation>? TryParse(PdfDocument pdf, string sha256,
+        string sourceUrl, DateTimeOffset at, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (FindProfile(sha256) is null) return null;
+        int pageCount;
+        try { pageCount = pdf.NumberOfPages; }
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+        { throw Failure("document_read"); }
+        return ParseGeometry(pageCount, number =>
+        {
+            token.ThrowIfCancellationRequested();
+            var page = pdf.GetPage(number);
+            return new PageGeometry(number, page.Width, page.Height, page.GetWords().Select(w =>
+                new WordGeometry(w.Text, w.BoundingBox.Left, w.BoundingBox.Right,
+                    w.BoundingBox.Bottom, w.BoundingBox.Top)).ToArray());
+        }, sha256, sourceUrl, at, token);
+    }
+
+    internal static IReadOnlyList<FinancialObservation>? ParseGeometry(int pageCount,
+        Func<int, PageGeometry> readPage, string sha256, string sourceUrl, DateTimeOffset at, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var profile = FindProfile(sha256);
+        if (profile is null) return null;
+        if (!string.Equals(profile.Url, sourceUrl, StringComparison.Ordinal)) throw Failure("source_url");
+        if (pageCount != profile.PageCount) throw Failure("page_count");
+        PageGeometry? table = null;
+        foreach (var spec in profile.Pages)
+        {
+            token.ThrowIfCancellationRequested();
+            PageGeometry page;
+            try { page = readPage(spec.Number); }
+            catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+            {
+                // PDF reader exceptions, including InvalidDataException, can contain source text.
+                throw Failure("document_read");
+            }
+            if (page.PageNumber != spec.Number || !Near(page.Width, spec.Width) || !Near(page.Height, spec.Height)
+                || page.Words.Any(w => !ValidGeometry(w, page))) throw Failure("page_geometry");
+            foreach (var anchor in spec.Anchors)
+            {
+                token.ThrowIfCancellationRequested();
+                if (ReadText(Select(page, anchor.Box)) != anchor.Text) throw Failure("anchor");
+            }
+            if (spec.Number == profile.TablePage) table = page;
+        }
+        if (table is null) throw Failure("table_page");
+        var rows = new List<FinancialObservation>(6);
+        for (var metric = 0; metric < 2; metric++)
+        for (var year = 0; year < 3; year++)
+        {
+            token.ThrowIfCancellationRequested();
+            var column = profile.Columns[year];
+            var line = profile.Rows[metric];
+            var box = new Box(column.Left, column.Right, line.Bottom, line.Top);
+            if (table.Words.Any(w => w.Bottom >= box.Bottom && w.Bottom < box.Top
+                && w.Left < box.Left && w.Right > box.Left)) throw Failure("numeric_cell");
+            var words = Select(table, box).OrderBy(w => w.Left).ToArray();
+            var value = ReadAmount(words, box) / 10m; // Each reviewed table explicitly states INR millions.
+            rows.Add(new(metric == 0 ? "revenue_from_operations" : "profit_after_tax",
+                new DateOnly(2026 - year, 3, 31), profile.Basis, "yearly", value, "INR", "crore",
+                "RHP", sourceUrl, profile.TablePage, at));
+        }
+        if (rows.Count != 6 || !FinancialValidation.Usable(rows)
+            || rows.Any(x => FinancialValidation.IsRevenue(x.Metric) && x.Value < 0)
+            || rows.GroupBy(x => x.Metric).Any(g => g.Select(x => x.PeriodEnd).Distinct().Count() != 3))
+            throw Failure("observations");
+        return rows.AsReadOnly();
+    }
+
+    private static Profile? FindProfile(string sha256) =>
+        Profiles.FirstOrDefault(x => string.Equals(x.Hash, sha256, StringComparison.OrdinalIgnoreCase));
+    private static bool Near(double actual, double expected) => double.IsFinite(actual) && Math.Abs(actual - expected) < 0.05;
+    private static bool ValidGeometry(WordGeometry w, PageGeometry p) =>
+        !string.IsNullOrWhiteSpace(w.Text) && double.IsFinite(w.Left) && double.IsFinite(w.Right)
+        && double.IsFinite(w.Bottom) && double.IsFinite(w.Top) && w.Left >= 0 && w.Right >= w.Left
+        && w.Right <= p.Width + 1 && w.Bottom >= 0 && w.Top >= w.Bottom && w.Top <= p.Height + 1;
+    // PdfPig's Integris font boxes overlap in prose. Anchor membership therefore uses the
+    // left/bottom origin; numeric cells additionally require the complete horizontal box below.
+    private static IEnumerable<WordGeometry> Select(PageGeometry page, Box b) => page.Words.Where(w =>
+        w.Left >= b.Left && w.Left < b.Right && w.Bottom >= b.Bottom && w.Bottom < b.Top);
+    private static string ReadText(IEnumerable<WordGeometry> words) => string.Join(" ", words
+        .OrderByDescending(w => Math.Round(w.Bottom / 3) * 3).ThenBy(w => w.Left)
+        .Select(w => string.Join(" ", w.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))));
+    private static decimal ReadAmount(WordGeometry[] words, Box b)
+    {
+        if (words.Length == 0 || words.Any(w => w.Right > b.Right)
+            || words.Max(w => w.Bottom) - words.Min(w => w.Bottom) > 1) throw Failure("numeric_cell");
+        // Join only adjacent fragments of one number, never whitespace-separated note/value columns.
+        for (var i = 1; i < words.Length; i++)
+            if (words[i].Left - words[i - 1].Right is < -0.25 or > 1.5) throw Failure("numeric_cell");
+        var text = string.Concat(words.Select(w => w.Text));
+        const string magnitude = @"(?:0|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)\.\d{2}";
+        if (!Regex.IsMatch(text, $@"\A(?:-?{magnitude}|\({magnitude}\))\z", RegexOptions.CultureInvariant)
+            || !decimal.TryParse(text, NumberStyles.Number | NumberStyles.AllowParentheses,
+                CultureInfo.InvariantCulture, out var value)
+            || value <= -10_000_000_000_000_000_000m || value >= 10_000_000_000_000_000_000m)
+            throw Failure("numeric_cell");
+        return value;
+    }
+    private static InvalidDataException Failure(string code) => new($"Reviewed RHP validation failed: {code}.");
+
+    internal sealed record WordGeometry(string Text, double Left, double Right, double Bottom, double Top);
+    internal sealed record PageGeometry(int PageNumber, double Width, double Height, IReadOnlyList<WordGeometry> Words);
+    private sealed record Box(double Left, double Right, double Bottom, double Top);
+    private sealed record Column(double Left, double Right);
+    private sealed record Row(double Bottom, double Top);
+    private sealed record Anchor(Box Box, string Text);
+    private sealed record PageSpec(int Number, double Width, double Height, Anchor[] Anchors);
+    private sealed record Profile(string Hash, string Url, int PageCount, int TablePage, string Basis,
+        Column[] Columns, Row[] Rows, PageSpec[] Pages);
+
+    private static readonly Profile[] Profiles =
+    [
+        new("42eda99f00920fa1a27212fb8e0df80405d21d0c29e3e4927c6791c1162954b1", "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796015464544.pdf", 519, 340, "consolidated",
+            [new(362, 414), new(414, 467), new(467, 519)], [new(641, 649), new(424, 433)], [
+            new(1, 595.44, 841.68, [
+                new(new(440, 560, 810, 817), "RED HERRING PROSPECTUS"),
+                new(new(470, 560, 800, 808), "Dated November 27, 2026"),
+                new(new(195, 400, 638, 646), "TMC TRANSFORMERS (INDIA) LIMITED")
+            ]),
+            new(340, 612, 792, [
+                new(new(78, 275, 710, 738), "TMC TRANSFORMERS (INDIA) LIMITED (formerly known as TMC TRANSFORMERS (INDIA) PRIVATE LIMITED) CIN: U29299GJ2009PLC107122"),
+                new(new(78, 260, 701, 709), "RESTATED CONSOLIDATED STATEMENT OF PROFIT AND LOSS"),
+                new(new(78, 220, 692, 701), "(All figures in ₹ millions unless otherwise stated)"),
+                new(new(289, 305, 648, 684), "Note"),
+                new(new(306, 360, 648, 684), "For the three month period ended on June 30, 2026"),
+                new(new(362, 414, 648, 684), "For the year ended on March 31, 2026"),
+                new(new(414, 467, 648, 684), "For the year ended on March 31, 2025"),
+                new(new(467, 519, 648, 684), "For the year ended on March 31, 2024"),
+                new(new(80, 290, 641, 649), "I Revenue from operations"),
+                new(new(290, 305, 641, 649), "23"),
+                new(new(80, 305, 424, 433), "IX Profit / (loss) for the period / year (VII - VIII)")
+            ])
+        ]),
+        new("b9455ac5a970afd12d7c903f6179a95c81abac25970461bf924116f555fd1d3d", "https://integrismedtech.com/wp-content/uploads/2026/11/Integris-Medtech-Limited-RHP.pdf", 685, 419, "consolidated",
+            [new(610, 684), new(684, 760), new(760, 838)], [new(1037, 1045), new(731, 739)], [
+            new(1, 595.32, 841.92, [
+                new(new(450, 558, 795, 801), "RED HERRING PROSPECTUS"),
+                new(new(475, 558, 785, 793), "Dated: November 28, 2026"),
+                new(new(230, 390, 669, 676), "INTEGRIS MEDTECH LIMITED")
+            ]),
+            new(419, 841.889764, 1190.551181, [
+                new(new(20, 360, 1153, 1177), "Integris Medtech Limited (formerly known as Integris Health Private Limited) CIN: U85110DL2008PLC177230"),
+                new(new(20, 260, 1124, 1133), "Restated Consolidated Statement of Profit and Loss"),
+                new(new(20, 410, 1111, 1122), "(All amounts in ₹ millions except number of shares and per share data, unless otherwise stated)"),
+                new(new(340, 390, 1068, 1080), "Note"),
+                new(new(395, 497, 1061, 1096), "For the three month period ended 30 June 2026"),
+                new(new(497, 591, 1061, 1096), "For the three month period ended 30 June 2025"),
+                new(new(592, 669, 1061, 1096), "For the year ended 31 March 2026"),
+                new(new(669, 745, 1061, 1096), "For the year ended 31 March 2025"),
+                new(new(745, 835, 1061, 1096), "For the year ended 31 March 2024"),
+                new(new(20, 340, 1037, 1045), "Revenue from operations"),
+                new(new(340, 390, 1037, 1045), "24"),
+                new(new(20, 390, 731, 739), "Restated profit/(loss) for the period/year"),
+                new(new(215, 435, 323, 332), "Audited Special Purpose Combined Financial Statements"),
+                new(new(500, 710, 323, 332), "years ended 31 March 2025 and 31 March 2024.")
+            ])
+        ]),
+        new("450ef8d13aa9c66b20d473e56c33f1fc6f974b02cd5a1528b42e7c658f931e57", "https://www.nuvama.com/wp-content/uploads/2026/11/TravelStack-RHP-27.11.2026.pdf", 492, 296, "standalone",
+            [new(395, 465), new(465, 523), new(523, 583)], [new(722, 731), new(537, 545)], [
+            new(1, 595.32, 841.92, [
+                new(new(430, 535, 810, 817), "RED HERRING PROSPECTUS"),
+                new(new(450, 535, 802, 810), "Dated November 27, 2026"),
+                new(new(225, 390, 704, 713), "TRAVELSTACK TECH LIMITED")
+            ]),
+            new(266, 595.32, 842.04, [
+                new(new(40, 555, 758, 768), "Our subsidiary companies"),
+                new(new(40, 555, 734, 743), "As on the date of this Red Herring Prospectus, our Company does not have any subsidiary."),
+                new(new(40, 555, 710, 719), "Our Joint Ventures and Associates"),
+                new(new(40, 555, 688, 698), "As on the date of this Red Herring Prospectus, our Company does not have any joint venture or associates.")
+            ]),
+            new(292, 595.32, 842.04, [
+                new(new(40, 555, 747, 766), "INDEPENDENT AUDITOR’S EXAMINATION REPORT ON RESTATED FINANCIAL INFORMATION"),
+                new(new(40, 555, 713, 722), "Travelstack Tech Limited"),
+                new(new(227, 480, 655, 663), "Restated Financial Information of Travelstack Tech Limited"),
+                new(new(430, 525, 644, 651), "(the “Company” or the"),
+                new(new(92, 130, 632, 640), "“Issuer”)"),
+                new(new(238, 395, 621, 628), "Restated Statements of Profit and Loss"),
+                new(new(280, 461, 598, 605), "years ended March 31 2026, 2025 and 2024,")
+            ]),
+            new(296, 595.32, 841.92, [
+                new(new(15, 290, 785, 801), "Travelstack Tech Limited (formerly known as Travelstack Tech Private Limited or Casa2 Stays Private Limited)"),
+                new(new(15, 240, 761, 785), "Restated Statement of Profit and Loss CIN: U74140DL2014PLC267404 (All amounts are in Indian Rupees Millions, unless otherwise stated)"),
+                new(new(255, 291, 743, 762), "Note No."),
+                new(new(300, 392, 743, 762), "Three months period ended June 30, 2026"),
+                new(new(395, 465, 743, 762), "Year ended March 31, 2026"),
+                new(new(465, 523, 743, 762), "Year ended March 31, 2025"),
+                new(new(523, 583, 743, 762), "Year ended March 31, 2024"),
+                new(new(15, 255, 722, 731), "Revenue from operations"),
+                new(new(255, 291, 722, 731), "22"),
+                new(new(15, 295, 537, 545), "VII RESTATED PROFIT / (LOSS) FOR THE YEAR / PERIOD (V+VI)")
+            ])
+        ])
+    ];
+}
