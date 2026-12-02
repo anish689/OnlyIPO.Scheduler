@@ -2,7 +2,15 @@
 
 Dated checkpoint, observed 2 December 2026 UTC. Owner: scheduler maintainer, coordinated by the parent release owner. Scope: [#82](https://github.com/anish689/OnlyIPO.Scheduler/issues/82), [#85](https://github.com/anish689/OnlyIPO.Scheduler/issues/85), scheduler diagnostics and PR preparation. Base: `3e38a3f88e6c9d3b2c5bdbb452a7b94bb100461b`. This is not approval to merge, dispatch, activate schedules, replace documents or close either incident. The [shared current status](https://github.com/anish689/OnlyIPO/blob/main/docs/current-status.md) owns overall release readiness.
 
-## Evidence and conclusions
+## Subsequent source-recovery checkpoint
+
+The sections below preserve the original investigation. Since that checkpoint, watchdog PR87, read-only metadata PR88 and reviewed-source/parser PR89 have merged with exact-head CI. Diagnostic [46820839673](https://github.com/anish689/OnlyIPO.Scheduler/actions/runs/46820839673) confirmed the three stored URLs are filing pages and identities match. [Financial ingestion notes](financial-highlights.md) own the reviewed PDF/hash/issuer mappings and current transfer contract.
+
+On merge `503e0ac4f12703992e64951f042bdc1dc16e22f8`, bounded manual staging [46825844155](https://github.com/anish689/OnlyIPO.Scheduler/actions/runs/46825844155) passed with six observations per issuer, 18 total, matching the independent document review. Production [46826178798](https://github.com/anish689/OnlyIPO.Scheduler/actions/runs/46826178798) failed at 06:39:09 UTC after Integris committed six observations; TMC returned `IOException` and Travelstack was not attempted. No precise I/O stage/cause is available from that run. The failed issuer's last-good values remain. An issuer-published alternative TMC URL returned 403 and was rejected without another request or source substitution.
+
+The transfer correction adds fixed diagnostics and narrowly classified body-read recovery; it does not retroactively make that production run successful. Full production source acceptance and genuine six-partition scheduled/watchdog recovery remain separate. See the [shared release checkpoint](https://github.com/anish689/OnlyIPO/blob/main/docs/release-workstreams-2026-12-02.md) for later evidence and the latest status; this record does not activate accounts, email, domains or availability monitoring.
+
+## Original evidence and conclusions
 
 Read issues and comments, Actions workflow/run/job metadata, and existing financial job logs before considering source requests. Raw logs, credentials, response bodies and private source metadata are excluded from this record. No provider or live database request was made.
 
