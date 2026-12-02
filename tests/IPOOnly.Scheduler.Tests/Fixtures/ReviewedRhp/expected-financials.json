@@ -1,0 +1,96 @@
+{
+  "method": "Independent visual check of official RHP annual P&L columns. INR millions divided by 10 to crore. Interim, note, owners-only and comprehensive-income columns/rows excluded.",
+  "basisEvidence": {
+    "travelstack": "PDF 266 (no subsidiaries/JV/associates), PDF 292 (Company restated financial statements for the three years)",
+    "integris": "Restated consolidated P&L; footer identifies earlier-year special-purpose combined information."
+  },
+  "issuers": [
+    {
+      "slug": "tmc-transformers-india-limited-ipo",
+      "basis": "consolidated",
+      "pdfPage": 340,
+      "sha256": "42eda99f00920fa1a27212fb8e0df80405d21d0c29e3e4927c6791c1162954b1",
+      "rows": [
+        {
+          "periodEnd": "2026-03-31",
+          "revenue_from_operations": "417.235",
+          "profit_after_tax": "95.712",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2025-03-31",
+          "revenue_from_operations": "271.685",
+          "profit_after_tax": "46.645",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2024-03-31",
+          "revenue_from_operations": "247.525",
+          "profit_after_tax": "15.099",
+          "unit": "crore",
+          "currency": "INR"
+        }
+      ]
+    },
+    {
+      "slug": "integris-medtech-limited-ipo",
+      "basis": "consolidated",
+      "pdfPage": 419,
+      "sha256": "b9455ac5a970afd12d7c903f6179a95c81abac25970461bf924116f555fd1d3d",
+      "rows": [
+        {
+          "periodEnd": "2026-03-31",
+          "revenue_from_operations": "2578.600",
+          "profit_after_tax": "291.648",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2025-03-31",
+          "revenue_from_operations": "1902.466",
+          "profit_after_tax": "70.684",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2024-03-31",
+          "revenue_from_operations": "1553.382",
+          "profit_after_tax": "-4.884",
+          "unit": "crore",
+          "currency": "INR"
+        }
+      ]
+    },
+    {
+      "slug": "travelstack-tech-limited-ipo",
+      "basis": "standalone",
+      "pdfPage": 296,
+      "sha256": "450ef8d13aa9c66b20d473e56c33f1fc6f974b02cd5a1528b42e7c658f931e57",
+      "rows": [
+        {
+          "periodEnd": "2026-03-31",
+          "revenue_from_operations": "968.122",
+          "profit_after_tax": "43.158",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2025-03-31",
+          "revenue_from_operations": "716.348",
+          "profit_after_tax": "-6.271",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2024-03-31",
+          "revenue_from_operations": "547.769",
+          "profit_after_tax": "-114.074",
+          "unit": "crore",
+          "currency": "INR"
+        }
+      ]
+    }
+  ]
+}
