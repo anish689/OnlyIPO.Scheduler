@@ -1,6 +1,6 @@
 namespace IPOOnly.Scheduler.Financials;
 
-// Reviewed public filing -> official PDF identities from diagnostic 46820839673.
+// Exact public filing -> verified official PDF identities; see docs/reviewed-rhp-parser.md.
 // Exact ordinal matches only: these do not extend the general document host allowlist.
 internal sealed record ReviewedRhpSource(string Slug, string SourceUrl, string Url, string Sha256, string Basis, int Page);
 
@@ -8,6 +8,9 @@ internal static class ReviewedRhpSources
 {
     private static readonly ReviewedRhpSource[] Sources =
     [
+        new("gujarat-victory-forging-limited-ipo", "https://www.sebi.gov.in/filings/public-issues/dec-2026/gujarat-victory-forgings-limited-rhp_80600.html",
+            "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796200663505.pdf",
+            "8983ff890880a8fd4cdbe73fda3fe497f60cbecaa189991d9a9a5005fefa3add", "consolidated", 276),
         new("integris-medtech-limited-ipo", "https://www.sebi.gov.in/filings/public-issues/nov-2026/integris-medtech-limited-rhp_98912.html",
             "https://integrismedtech.com/wp-content/uploads/2026/11/Integris-Medtech-Limited-RHP.pdf",
             "b9455ac5a970afd12d7c903f6179a95c81abac25970461bf924116f555fd1d3d", "consolidated", 419),

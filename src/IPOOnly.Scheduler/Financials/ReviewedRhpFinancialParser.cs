@@ -127,6 +127,28 @@ public static class ReviewedRhpFinancialParser
 
     private static readonly Profile[] Profiles =
     [
+        new("8983ff890880a8fd4cdbe73fda3fe497f60cbecaa189991d9a9a5005fefa3add", "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796200663505.pdf", 449, 276, "consolidated",
+            [new(345, 413), new(413, 487), new(487, 558)], [new(644, 651), new(434, 442)], [
+            new(1, 595.44, 841.68, [
+                new(new(430, 574, 818, 824), "RED HERRING PROSPECTUS"),
+                new(new(460, 574, 806, 813), "Dated: December 01, 2026"),
+                new(new(195, 400, 625, 633), "GUJARAT VICTORY FORGINGS LIMITED"),
+                new(new(303, 420, 597, 605), "U27201GJ1990PLC014433")
+            ]),
+            new(276, 612, 792, [
+                new(new(55, 385, 719, 734), "GUJARAT VICTORY FORGINGS LIMITED (formerly known as \"GUJARAT VICTORY FORGINGS PRIVATE LIMITED\") (CIN U27201GJ1990PLC014433)"),
+                new(new(55, 245, 710, 716), "RESTATED CONSOLIDATED STATEMENT OF PROFIT AND LOSS"),
+                new(new(510, 558, 700, 707), "(₹ in Millions)"),
+                new(new(256, 277, 672, 688), "Note No."),
+                new(new(278, 345, 672, 688), "For the period ended 30th June, 2026"),
+                new(new(345, 413, 672, 688), "For the year ended 31st March, 2026"),
+                new(new(413, 487, 672, 688), "For the year ended 31st March, 2025"),
+                new(new(487, 558, 672, 688), "For the year ended 31st March, 2024"),
+                new(new(55, 250, 644, 651), "Revenue from Operations"),
+                new(new(256, 277, 644, 651), "27"),
+                new(new(55, 250, 434, 442), "Profit / (Loss) for the year")
+            ])
+        ]),
         new("42eda99f00920fa1a27212fb8e0df80405d21d0c29e3e4927c6791c1162954b1", "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796015464544.pdf", 519, 340, "consolidated",
             [new(362, 414), new(414, 467), new(467, 519)], [new(641, 649), new(424, 433)], [
             new(1, 595.44, 841.68, [

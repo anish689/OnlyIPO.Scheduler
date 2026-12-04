@@ -317,12 +317,13 @@ public sealed class FinancialTests
 
     private const string Empty = """{"status":"success","data":{"type":"consolidated","time_period":"yearly","units_in":"crore","income_statement":[]}}""";
     [Theory]
-    [InlineData("integris-medtech-limited-rhp_98912.html", "https://integrismedtech.com/wp-content/uploads/2026/11/Integris-Medtech-Limited-RHP.pdf", "b9455ac5a970afd12d7c903f6179a95c81abac25970461bf924116f555fd1d3d")]
-    [InlineData("tmc-transformers-india-limited-rhp_103902.html", "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796015464544.pdf", "42eda99f00920fa1a27212fb8e0df80405d21d0c29e3e4927c6791c1162954b1")]
-    [InlineData("travelstack-tech-limited-rhp_103325.html", "https://www.nuvama.com/wp-content/uploads/2026/11/TravelStack-RHP-27.11.2026.pdf", "450ef8d13aa9c66b20d473e56c33f1fc6f974b02cd5a1528b42e7c658f931e57")]
+    [InlineData("nov-2026/integris-medtech-limited-rhp_98912.html", "https://integrismedtech.com/wp-content/uploads/2026/11/Integris-Medtech-Limited-RHP.pdf", "b9455ac5a970afd12d7c903f6179a95c81abac25970461bf924116f555fd1d3d")]
+    [InlineData("nov-2026/tmc-transformers-india-limited-rhp_103902.html", "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796015464544.pdf", "42eda99f00920fa1a27212fb8e0df80405d21d0c29e3e4927c6791c1162954b1")]
+    [InlineData("nov-2026/travelstack-tech-limited-rhp_103325.html", "https://www.nuvama.com/wp-content/uploads/2026/11/TravelStack-RHP-27.11.2026.pdf", "450ef8d13aa9c66b20d473e56c33f1fc6f974b02cd5a1528b42e7c658f931e57")]
+    [InlineData("dec-2026/gujarat-victory-forgings-limited-rhp_80600.html", "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796200663505.pdf", "8983ff890880a8fd4cdbe73fda3fe497f60cbecaa189991d9a9a5005fefa3add")]
     public async Task Exact_reviewed_filing_skips_HTML_and_rejects_changed_PDF(string filing, string target, string hash)
     {
-        var source = "https://www.sebi.gov.in/filings/public-issues/nov-2026/" + filing;
+        var source = "https://www.sebi.gov.in/filings/public-issues/" + filing;
         var mapping = ReviewedRhpSources.Find(source)!;
         Assert.Equal(target, mapping.Url); Assert.Equal(hash, mapping.Sha256);
         var pdf = new Handler(request =>
@@ -337,7 +338,7 @@ public sealed class FinancialTests
         Assert.Equal(1, pdf.Calls);
         foreach (var changed in new[] { source + "?other", source + "#other", source + "/", source.Replace("https:", "http:"),
             source.Replace("www.sebi.gov.in", "www.sebi.gov.in.evil.test"), source.Replace("https://", "https://user@"),
-            source.Replace("nov-2026", "NOV-2026"), target })
+            source.Replace("-2026", "-2025"), source.Replace("/public-issues/", "/PUBLIC-ISSUES/"), target })
             Assert.Null(ReviewedRhpSources.Find(changed));
     }
 
