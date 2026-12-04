@@ -35,7 +35,7 @@ See [Program.cs](../src/IPOOnly.Scheduler/Program.cs), [SchedulerOptions](../src
 
 These are requested starts, not guarantees or continuous availability monitoring. Manual runs do not satisfy scheduled-refresh acceptance. Concurrent production refreshes serialize rather than cancel; maximum per-partition budgets are 10/10/10/20/30/50 minutes. All status-array entries are overridden deliberately because configuration binding can retain defaults. Watchlist reads are explicitly disabled in hosted tracking. News and general document enrichment are off; financial RHP fallback is a distinct enabled partition.
 
-### Refresh incident diagnosis (reviewed 2 December 2026)
+### Refresh incident diagnosis (reviewed 5 December 2026)
 
 Use existing Actions history and safe partition diagnostics first. Separate absent schedule events, queued/active runs, unsuccessful partitions and source completeness. A later automatic run establishes that a trigger occurred; it does not account for every earlier expected cycle. GitHub creation/start timestamps do not identify the intended cron occurrence. Do not claim a provider scheduling cause from an operational status page alone.
 
@@ -49,6 +49,20 @@ GITHUB_REPOSITORY=anish689/OnlyIPO.Scheduler REFRESH_ENVIRONMENT=production node
 `--read-only` reads one bounded Actions run page and at most six job lists, prints the due cycle, observed creation/start times and per-partition results, and exits nonzero when unhealthy. It neither reads nor writes issues and needs only repository/Actions read access. Without that argument the existing watchdog still manages its bot-owned incident. Unknown arguments fail before requests. No provider/database calls, new jobs, retry loop or activation are introduced.
 
 The watchdog rejects a newer skipped, neutral or otherwise unsuccessful partition even if an older run succeeded within the due window. A completed newer run with absent/invalid completion evidence also remains unhealthy. An active newer run can finish while the existing scheduled success is still within the unchanged grace window. All six partitions still need scheduled success; manual and wrong-branch runs cannot close the incident.
+
+### One-time recovery after a missing schedule
+
+Both refresh workflows support explicit `task=all` for the same six serial partitions as a scheduled run. Staging's existing default `ipo` still refreshes only the four catalogue partitions. Production already supported `all`; staging now has the matching recovery option. Targeted tasks retain their original scope. No new cron, automated redispatch, permission, database role or paid runner is added.
+
+Before dispatch, inspect the existing workflow's queued/in-progress runs and the latest partition failures. Do not add duplicate work to an active run, retry a provider denial/rate limit, or use full recovery when only one partition failed. For a genuinely missing cycle and authorized recovery, dispatch once on `main`:
+
+```sh
+gh workflow run staging-refresh.yml --repo anish689/OnlyIPO.Scheduler --ref main -f task=all
+# Production is separate; only dispatch if its own cycle needs recovery.
+gh workflow run production-refresh.yml --repo anish689/OnlyIPO.Scheduler --ref main -f task=all
+```
+
+Inspect all six partition results and their data/source evidence. Keep the original missed-cycle incident open: `workflow_dispatch` restores data but does not meet the watchdog's `event=schedule` acceptance. If the manual run fails, diagnose it; do not repeatedly dispatch. The existing environment isolation, non-cancelling concurrency, per-job deadlines and source cooldown behavior remain in force. Roll back the staging `all` option if its matrix differs from scheduled coverage; existing targeted tasks remain available.
 
 See the [2 December investigation](scheduled-refresh-investigation-2026-12-02.md) for run IDs, unchanged response fingerprints, unresolved source metadata and the proposed release sequence. The local diagnostic/checker changes are not proof of hosted recovery.
 
