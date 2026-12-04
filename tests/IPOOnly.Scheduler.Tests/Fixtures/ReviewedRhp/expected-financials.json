@@ -91,6 +91,35 @@
           "currency": "INR"
         }
       ]
+    },
+    {
+      "slug": "gujarat-victory-forging-limited-ipo",
+      "basis": "consolidated",
+      "pdfPage": 276,
+      "sha256": "8983ff890880a8fd4cdbe73fda3fe497f60cbecaa189991d9a9a5005fefa3add",
+      "rows": [
+        {
+          "periodEnd": "2026-03-31",
+          "revenue_from_operations": "816.985",
+          "profit_after_tax": "49.923",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2025-03-31",
+          "revenue_from_operations": "607.650",
+          "profit_after_tax": "20.375",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2024-03-31",
+          "revenue_from_operations": "511.151",
+          "profit_after_tax": "9.305",
+          "unit": "crore",
+          "currency": "INR"
+        }
+      ]
     }
   ]
 }

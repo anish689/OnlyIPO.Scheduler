@@ -1,6 +1,6 @@
 # Financial ingestion operator notes
 
-Maintained guide; reviewed 2 December 2026. Owner: scheduler maintainer. [Financial source strategy](financial-refresh-strategy.md) retains design/incident evidence; [operations](operations-guide.md) describes current failure classification.
+Maintained guide; reviewed 5 December 2026. Owner: scheduler maintainer. [Financial source strategy](financial-refresh-strategy.md) retains design/incident evidence; [operations](operations-guide.md) describes current failure classification.
 
 The hosted financials partition runs separately from catalogue/tracking with `Financials__Enabled=true` and `Financials__SkipFresh=true`; other hosted partitions disable financial enrichment. Successful sets younger than 24 hours can be skipped. Upstox consolidated annual statements take priority, followed by standalone; insufficient valid coverage may use a conservative RHP parser. Request/schema/identity errors never justify fabricated replacement data.
 
@@ -43,7 +43,7 @@ psql -X -q --csv -v ON_ERROR_STOP=1 -f scripts/financial-source-evidence.sql > /
 
 `/private/approved-location` is a placeholder, not a preconfigured connection or destination. Review snapshot timestamp/hash, provider identity, issuer name/ISIN and exact `stored_rhp_url` privately. Financials currently fetches fresh provider detail; a stored snapshot is not proof that the same URL was fetched by a particular financial run. If metadata is absent, stale or mismatched, stop and obtain authorized evidence instead of guessing URLs. Return only reviewed public URLs and identity evidence to the release owner.
 
-Before replacement, distinguish a page URL from a direct document and confirm legitimate official availability and issuer identity. The existing configured replacements still apply only to exact-source HTTP 403/404. The separate, compiled three-source mapping below resolves reviewed filing URLs before any document request; it does not crawl HTML or change generic fallback behavior. Unknown HTML, checksum mismatch, redirects, transfer errors and malformed PDFs remain failures. Keep existing failure accounting and request limits. Bounded staging acceptance and subsequent production acceptance require the release owner's review; then observe automatic six-partition recovery separately.
+Before replacement, distinguish a page URL from a direct document and confirm legitimate official availability and issuer identity. The existing configured replacements still apply only to exact-source HTTP 403/404. The separate, compiled reviewed-source mapping below resolves reviewed filing URLs before any document request; it does not crawl HTML or change generic fallback behavior. Unknown HTML, checksum mismatch, redirects, transfer errors and malformed PDFs remain failures. Keep existing failure accounting and request limits. Bounded staging acceptance and subsequent production acceptance require the release owner's review; then observe automatic six-partition recovery separately.
 
 ### Exact reviewed filing sources and bounded acceptance
 
@@ -113,3 +113,7 @@ Logs contain three JSON records with fixed slug/issuer labels, UTC capture time,
 `review_required` means the three-issuer metadata lookup succeeded, not that financials recovered. Missing/mismatched/withheld metadata exits nonzero after safe records; connection/query failures produce only the safe lifecycle failure. Retain that failure; do not loosen allowlists or activate features to force green. Stored snapshot metadata cannot prove the exact URL fetched by a separate fresh-detail financial run. Review capture time and identity before mapping an official replacement.
 
 The completed single diagnostic supplied the three-source identities documented above. The diagnostic itself performs no source re-download or financial acceptance. Rollback is a normal code/workflow revert or simply not dispatching it; no data rollback or change to existing refresh/watchdog activation is needed.
+
+### Gujarat Victory source correction (5 December 2026)
+
+Issue #96 adds the exact Gujarat Victory SEBI filing-to-PDF mapping and annual table profile documented in the [reviewed RHP manifest](reviewed-rhp-parser.md#gujarat-victory-correction---5-december-2026). The six reviewed consolidated annual observations cover revenue from operations and total profit after tax for FY2024-FY2026, physical PDF page 276. The filing body hash matches the failed staging job, establishing why HTML reached the PDF reader. The existing three-source manual command retains its original scope. Validate this correction through the existing financial partition, retaining unavailable/failed counts and then checking saved public financial data. No cadence, source-denial policy, schema or account/email activation is changed.

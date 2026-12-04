@@ -32,6 +32,7 @@ public sealed class ReviewedRhpFinancialParserTests
     [InlineData("tmc")]
     [InlineData("integris")]
     [InlineData("travelstack")]
+    [InlineData("gujarat")]
     public void Actual_geometry_matches_all_independently_reviewed_annual_values(string name)
     {
         var f = Load(name);
@@ -68,6 +69,7 @@ public sealed class ReviewedRhpFinancialParserTests
     [InlineData("tmc")]
     [InlineData("integris")]
     [InlineData("travelstack")]
+    [InlineData("gujarat")]
     public void Known_hash_rejects_every_nonexact_url_page_count_and_geometry(string name)
     {
         var f = Load(name);
@@ -79,6 +81,11 @@ public sealed class ReviewedRhpFinancialParserTests
     }
 
     [Theory]
+    [InlineData("gujarat", 1, "RED")]
+    [InlineData("gujarat", 276, "GUJARAT")]
+    [InlineData("gujarat", 276, "U27201GJ1990PLC014433)")]
+    [InlineData("gujarat", 276, "CONSOLIDATED")]
+    [InlineData("gujarat", 276, "Millions)")]
     [InlineData("tmc", 1, "RED")]
     [InlineData("tmc", 340, "TMC")]
     [InlineData("tmc", 340, "U29299GJ2009PLC107122")]
@@ -103,6 +110,7 @@ public sealed class ReviewedRhpFinancialParserTests
     }
 
     [Theory]
+    [InlineData("gujarat", 276, 672, 688)]
     [InlineData("tmc", 340, 648, 684)]
     [InlineData("integris", 419, 1061, 1096)]
     [InlineData("travelstack", 296, 743, 762)]
@@ -110,10 +118,11 @@ public sealed class ReviewedRhpFinancialParserTests
     {
         var f = Load(name);
         Rejected(Change(f, page, w => w.Bottom >= bottom && w.Bottom < top && w.Text == "2024", w => w with { Text = "2025" }));
-        Rejected(Change(f, page, w => w.Bottom >= bottom && w.Bottom < top && w.Text == "June", w => w with { Text = "March" }));
+        Rejected(Change(f, page, w => w.Bottom >= bottom && w.Bottom < top && w.Text is "June" or "June,", w => w with { Text = "March" }));
     }
 
     [Theory]
+    [InlineData("gujarat", 276, 434, 442, 345)]
     [InlineData("tmc", 340, 424, 433, 362)]
     [InlineData("integris", 419, 731, 739, 610)]
     [InlineData("travelstack", 296, 537, 545, 395)]
