@@ -38,7 +38,10 @@ test('bounded acceptance keeps environment credentials, existing production guar
   for (const name of ['staging-refresh', 'production-refresh']) {
     const source = workflow(name);
     assert.match(source, /options: \[.*financials-three-sources\]/);
-    assert.ok(source.includes("github.event_name == 'schedule' && '[\"open\",\"upcoming\",\"closed\",\"listed\",\"tracking\",\"financials\"]'"));
+    // refresh-matrix.test.mjs evaluates each real workflow expression for
+    // scheduled, full-recovery and targeted dispatch inputs.
+    assert.ok(source.includes("github.event_name == 'schedule'"));
+    assert.ok(source.includes('["open","upcoming","closed","listed","tracking","financials"]'));
     assert.ok(source.includes("Financials__Enabled: ${{ (matrix.status == 'financials' || matrix.status == 'financials-three-sources') && 'true' || 'false' }}"));
     assert.ok(source.includes('financials-three-sources) bash ../scripts/financials-three-sources.sh ;;'));
     assert.match(source, /^          Financials__SkipFresh: 'true'$/m);
