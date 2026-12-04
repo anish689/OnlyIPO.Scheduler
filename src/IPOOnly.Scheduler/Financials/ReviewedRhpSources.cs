@@ -18,7 +18,7 @@ internal static class ReviewedRhpSources
             "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796015464544.pdf",
             "42eda99f00920fa1a27212fb8e0df80405d21d0c29e3e4927c6791c1162954b1", "consolidated", 340),
         new("travelstack-tech-limited-ipo", "https://www.sebi.gov.in/filings/public-issues/nov-2026/travelstack-tech-limited-rhp_103325.html",
-            "https://www.nuvama.com/wp-content/uploads/2026/11/TravelStack-RHP-27.11.2026.pdf",
+            "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796022174989.pdf",
             "450ef8d13aa9c66b20d473e56c33f1fc6f974b02cd5a1528b42e7c658f931e57", "standalone", 296)
     ];
 
