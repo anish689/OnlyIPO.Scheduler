@@ -31,3 +31,28 @@ jobs:
       - run: node scripts/check-refresh.mjs
         env:
           GH_TOKEN: ${{ github.token }}
+
+  recover-missing-cycle:
+    needs: check
+    if: ${{ always() && !cancelled() && needs.check.result == 'failure' && github.ref == 'refs/heads/main' && vars.STAGING_SCHEDULER_ENABLED == 'true' && vars.STAGING_REFRESH_RECOVERY_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Recover one missing cycle without repeating failed ingestion
+        run: node scripts/recover-refresh.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REFRESH_ENVIRONMENT: staging
+          REFRESH_SCHEDULER_ENABLED: ${{ vars.STAGING_SCHEDULER_ENABLED }}
+          REFRESH_RECOVERY_ENABLED: ${{ vars.STAGING_REFRESH_RECOVERY_ENABLED }}

@@ -74,7 +74,7 @@ test('production is opt-in, main-only and isolated from staging credentials', ()
   const source = workflow('production-refresh');
   assert.match(source, /^  workflow_dispatch:$/m);
   assert.ok(source.includes("- cron: '7 7,16 * * *'"));
-  assert.ok(source.includes("if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.PRODUCTION_SCHEDULER_ENABLED == 'true')"));
+  assert.ok(source.includes("if: always() && !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.PRODUCTION_SCHEDULER_ENABLED == 'true')"));
   assert.match(source, /^      max-parallel: 1$/m);
   assert.match(source, /^      fail-fast: false$/m);
   assert.ok(source.includes('options: [all, open, upcoming, closed, listed, tracking, financials, financials-three-sources]'));

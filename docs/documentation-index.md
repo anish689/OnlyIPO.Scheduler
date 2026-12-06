@@ -31,6 +31,7 @@ Start with [README](../README.md), [SDLC workflow](development-workflow.md), [do
 | [Production ingestion acceptance: 14 November 2026](production-ingestion-2026-11-14.md) | Historical record / plan |
 | [Staging and production scheduler isolation](production-isolation.md) | Maintained |
 | [Production freshness operation](production-refresh-readiness.md) | Maintained |
+| [Recovery for missed refresh triggers](bounded-refresh-recovery.md) | Maintained; activation/hosted acceptance recorded separately |
 | [Release refresh monitoring](release-refresh-monitoring.md) | Historical record / plan |
 | [Phase 17: Upstox Daily Tracking](track-ipo.md) | Historical record / plan |
 

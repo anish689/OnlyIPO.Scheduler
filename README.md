@@ -24,7 +24,7 @@ This command fetches provider data and **writes the configured database**. Verif
 
 ## Hosted operations
 
-[Staging/production isolation](docs/production-isolation.md) and [refresh readiness](docs/production-refresh-readiness.md) describe the six serial partitions and their separate main-only environments. Staging requests daily starts at 04:17/13:17 UTC; production at 07:07/16:07 UTC. Activation flags, GitHub delays and watchdog evidence are distinct from cron configuration. Do not deploy a duplicate continuous writer or a Render keepalive.
+[Staging/production isolation](docs/production-isolation.md) and [refresh readiness](docs/production-refresh-readiness.md) describe the six serial partitions and their separate main-only environments. Staging requests daily starts at 04:17/13:17 UTC; production at 07:07/16:07 UTC. Activation flags, GitHub delays and watchdog evidence are distinct from cron configuration. [Bounded missed-trigger recovery](docs/bounded-refresh-recovery.md) is separately opt-in and does not count as genuine scheduled execution. Do not deploy a duplicate continuous writer or a Render keepalive.
 
 Financials use consolidated then standalone Upstox statements, with validated RHP fallback when coverage is insufficient. Only document-scoped RHP 403/404/410 are unavailable coverage; systemic errors remain failures. Last-good observations remain and missing values are not invented. A successful job does not certify every issuer's source data. News/general document enrichment are not part of the hosted scheduled partition set.
 
