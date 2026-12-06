@@ -9,6 +9,11 @@ on:
         options: [ipo, all, tracking, financials, financials-three-sources]
         default: ipo
         required: true
+      recovery_cycle:
+        description: Internal watchdog claim cycle (leave blank for ordinary manual runs)
+        type: string
+        default: ''
+        required: false
   schedule:
     # UTC: 09:47 and 18:47 India time. Best effort, not a freshness SLA.
     - cron: '17 4,13 * * *'
@@ -21,8 +26,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  recovery-guard:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.recovery_cycle != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      proceed: ${{ steps.guard.outputs.proceed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - id: guard
+        run: node scripts/recover-refresh.mjs --guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REFRESH_ENVIRONMENT: staging
+          RECOVERY_CYCLE: ${{ inputs.recovery_cycle }}
+          RECOVERY_TASK: ${{ inputs.task }}
+          REFRESH_SCHEDULER_ENABLED: ${{ vars.STAGING_SCHEDULER_ENABLED }}
+          REFRESH_RECOVERY_ENABLED: ${{ vars.STAGING_REFRESH_RECOVERY_ENABLED }}
+
   refresh:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.STAGING_SCHEDULER_ENABLED == 'true')
+    needs: recovery-guard
+    if: always() && !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.STAGING_SCHEDULER_ENABLED == 'true') && (needs.recovery-guard.result == 'skipped' || needs.recovery-guard.outputs.proceed == 'true')
     environment: staging
     runs-on: ubuntu-latest
     # The full listed catalogue is larger than the active IPO partitions.
