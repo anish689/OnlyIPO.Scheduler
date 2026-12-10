@@ -34,6 +34,14 @@ public static class FinancialCommand
         bool requireReviewed, bool preview, FinancialStore store, CancellationToken token)
     {
         if (requireReviewed) ReviewedRhpSources.RequireCoverage(slug, result);
-        if (!preview) await store.SaveAsync(id, result.Rows, token);
+        if (!preview)
+        {
+            await store.SaveAsync(id, result.Rows, token);
+            if (requireReviewed)
+            {
+                await store.VerifySavedAsync(id, result.Rows, token);
+                Console.WriteLine($"{slug}: committed financial readback verified ({result.Rows.Count} rows).");
+            }
+        }
     }
 }

@@ -23,7 +23,7 @@ for (const environment of ['staging', 'production']) {
     }
   });
   test(`${environment}: targeted recovery does not expand into other partitions`, () => {
-    for (const task of ['tracking', 'financials', 'financials-three-sources']) {
+    for (const task of ['tracking', 'financials', 'financials-three-sources', 'financials-audited-sources']) {
       assert.deepEqual(matrix(environment, 'workflow_dispatch', task), [task]);
     }
   });

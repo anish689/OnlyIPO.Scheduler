@@ -1,5 +1,6 @@
 using IPOOnly.Scheduler.Persistence;
 using System.Text.Json;
+using IPOOnly.Scheduler.DataQuality;
 
 namespace IPOOnly.Scheduler.Upstox;
 
@@ -14,24 +15,26 @@ public sealed class UpstoxIpoMapper
     {
         var name = FirstNonBlank(detail?.Name, summary.Name, summary.Symbol, summary.Id);
         var maxPrice = KnownMoney(detail?.MaximumPrice ?? summary.MaximumPrice);
-        var lotSize = detail?.LotSize ?? detail?.MinimumQuantity;
+        var lotSize = detail?.LotSize;
+        var marketType = MapMarketType(FirstNonBlank(detail?.IssueType, summary.IssueType));
+        var openDate = ParseIndianDate(detail?.Timeline?.ApplicationStartDate ?? detail?.BiddingStartDate ?? summary.BiddingStartDate);
 
-        return new IpoRecord(
+        var record = new IpoRecord(
             Slug: summary.Id,
             CompanyName: name,
             Description: BuildDescription(detail?.Industry),
-            Status: MapStatus(FirstNonBlank(detail?.Status, summary.Status)),
-            MarketType: MapMarketType(FirstNonBlank(detail?.IssueType, summary.IssueType)),
+            Status: ReconcileStatus(summary.Status, detail?.Status),
+            MarketType: marketType,
             Exchanges: MapExchanges(detail?.ListingExchange),
             IssueSize: KnownMoney(detail?.IssueSize ?? summary.IssueSize),
             PriceBandMinimum: KnownMoney(detail?.MinimumPrice ?? summary.MinimumPrice),
             PriceBandMaximum: maxPrice,
             LotSize: lotSize,
-            MinimumInvestment: maxPrice.HasValue && lotSize.HasValue ? maxPrice.Value * lotSize.Value : null,
+            MinimumInvestment: MinimumApplication(maxPrice, lotSize, detail?.MinimumQuantity, marketType, openDate),
             FaceValue: KnownMoney(detail?.FaceValue),
-            OpenDate: ParseIndianDate(detail?.Timeline?.ApplicationStartDate ?? detail?.BiddingStartDate ?? summary.BiddingStartDate),
+            OpenDate: openDate,
             CloseDate: ParseIndianDate(detail?.Timeline?.ApplicationEndDate ?? detail?.BiddingEndDate ?? summary.BiddingEndDate),
-            AllotmentDate: ParseIndianDate(detail?.Timeline?.AllotmentDate ?? detail?.AllotmentDate),
+            AllotmentDate: ParseIndianDate(detail?.Timeline?.AllotmentStartDate ?? detail?.AllotmentStartDate ?? detail?.Timeline?.AllotmentDate ?? detail?.AllotmentDate),
             RefundDate: ParseIndianDate(detail?.Timeline?.RefundInitiationDate ?? detail?.RefundInitiationDate),
             DematCreditDate: ParseIndianDate(detail?.Timeline?.DematTransferDate ?? detail?.DematTransferDate),
             ListingDate: ParseIndianDate(detail?.Timeline?.ListingDate ?? detail?.ListingDate),
@@ -44,6 +47,28 @@ public sealed class UpstoxIpoMapper
             SourceUpdatedAt: fetchedAtUtc,
             CreatedAt: fetchedAtUtc,
             UpdatedAt: fetchedAtUtc);
+        record = record with { Status = ReviewedIpoData.ScheduledStatus(record.OpenDate, record.CloseDate, fetchedAtUtc, record.Status) };
+        return ReviewedIpoData.Apply(record);
+    }
+
+    internal static decimal? MinimumApplication(decimal? price, int? lot, int? minimumQuantity, string market, DateTimeOffset? open)
+    {
+        if (price is not > 0 || lot is <= 0 || minimumQuantity is <= 0) return null;
+        if (minimumQuantity.HasValue && lot.HasValue && (minimumQuantity < lot || minimumQuantity % lot != 0))
+            throw new InvalidDataException("Provider minimum quantity is inconsistent with the lot size.");
+        var quantity = minimumQuantity ?? lot;
+        // NSE/IPO/68604: all SME issues opening from 1 July 2025 require at least two lots, above Rs2 lakh.
+        // Older or undated SME issues require explicit provider minimum quantity; never guess their lot count.
+        if (market == "SME")
+        {
+            if (open >= new DateTimeOffset(2025, 7, 1, 0, 0, 0, TimeSpan.Zero) && lot.HasValue)
+            {
+                quantity = Math.Max(quantity ?? 0, checked(lot.Value * 2));
+                if (price * quantity <= 200000m) return null;
+            }
+            else if (!minimumQuantity.HasValue) return null;
+        }
+        return quantity is > 0 ? price * quantity : null;
     }
 
     public IReadOnlyList<IpoTimelineEventRecord> MapTimeline(IpoRecord ipo, DateTimeOffset fetchedAtUtc)
@@ -52,7 +77,8 @@ public sealed class UpstoxIpoMapper
         [
             Timeline("OpenDate", "Open date", ipo.OpenDate, fetchedAtUtc),
             Timeline("CloseDate", "Close date", ipo.CloseDate, fetchedAtUtc),
-            Timeline("AllotmentDate", "Allotment", ipo.AllotmentDate, fetchedAtUtc),
+            Timeline("AllotmentDate", "Allotment", ipo.AllotmentDate, fetchedAtUtc) with
+                { SourceName = ipo.SourceName, SourceUpdatedAt = ReviewedIpoData.Find(ipo.Slug)?.ReviewedAtUtc ?? fetchedAtUtc },
             Timeline("RefundDate", "Refund initiation", ipo.RefundDate, fetchedAtUtc),
             Timeline("DematCreditDate", "Demat credit", ipo.DematCreditDate, fetchedAtUtc),
             Timeline("ListingDate", "Listing", ipo.ListingDate, fetchedAtUtc)
@@ -137,6 +163,14 @@ public sealed class UpstoxIpoMapper
             SourceName,
             fetchedAtUtc,
             fetchedAtUtc);
+    }
+
+    private static string ReconcileStatus(string summary, string? detail)
+    {
+        var a = MapStatus(summary); var b = MapStatus(detail);
+        if (a == "Withdrawn" || b == "Withdrawn") return "Withdrawn";
+        if (a == "Listed" || b == "Listed") return "Listed";
+        return b == "Draft" ? a : b;
     }
 
     private static string MapStatus(string? status)

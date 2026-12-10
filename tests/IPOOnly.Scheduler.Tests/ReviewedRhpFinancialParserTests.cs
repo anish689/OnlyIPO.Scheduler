@@ -33,6 +33,9 @@ public sealed class ReviewedRhpFinancialParserTests
     [InlineData("integris")]
     [InlineData("travelstack")]
     [InlineData("gujarat")]
+    [InlineData("atomberg")]
+    [InlineData("social-worth")]
+    [InlineData("oravel")]
     public void Actual_geometry_matches_all_independently_reviewed_annual_values(string name)
     {
         var f = Load(name);
@@ -70,6 +73,9 @@ public sealed class ReviewedRhpFinancialParserTests
     [InlineData("integris")]
     [InlineData("travelstack")]
     [InlineData("gujarat")]
+    [InlineData("atomberg")]
+    [InlineData("social-worth")]
+    [InlineData("oravel")]
     public void Known_hash_rejects_every_nonexact_url_page_count_and_geometry(string name)
     {
         var f = Load(name);
@@ -77,7 +83,7 @@ public sealed class ReviewedRhpFinancialParserTests
             Rejected(f, url);
         Rejected(f with { PageCount = f.PageCount - 1 });
         Rejected(f with { Pages = f.Pages.Select(p => p with { Width = p.Width + 1 }).ToArray() });
-        Rejected(f with { Pages = f.Pages.Select(p => p with { PageNumber = p.PageNumber == 1 ? 2 : p.PageNumber }).ToArray() });
+        Rejected(f with { Pages = f.Pages.Select(p => p with { PageNumber = p.PageNumber == f.Pages[0].PageNumber ? 0 : p.PageNumber }).ToArray() });
     }
 
     [Theory]
@@ -86,6 +92,9 @@ public sealed class ReviewedRhpFinancialParserTests
     [InlineData("gujarat", 276, "U27201GJ1990PLC014433)")]
     [InlineData("gujarat", 276, "CONSOLIDATED")]
     [InlineData("gujarat", 276, "Millions)")]
+    [InlineData("atomberg", 363, "millions")]
+    [InlineData("social-worth", 318, "Million,")]
+    [InlineData("oravel", 652, "Millions")]
     [InlineData("tmc", 1, "RED")]
     [InlineData("tmc", 340, "TMC")]
     [InlineData("tmc", 340, "U29299GJ2009PLC107122")]
@@ -122,6 +131,9 @@ public sealed class ReviewedRhpFinancialParserTests
     }
 
     [Theory]
+    [InlineData("atomberg", 363, 562, 568, 400)]
+    [InlineData("social-worth", 318, 491, 498, 394)]
+    [InlineData("oravel", 652, 380, 389, 366)]
     [InlineData("gujarat", 276, 434, 442, 345)]
     [InlineData("tmc", 340, 424, 433, 362)]
     [InlineData("integris", 419, 731, 739, 610)]

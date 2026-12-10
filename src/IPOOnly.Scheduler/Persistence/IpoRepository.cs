@@ -1,10 +1,31 @@
 using Npgsql;
+using IPOOnly.Scheduler.DataQuality;
 
 namespace IPOOnly.Scheduler.Persistence;
 
 public sealed class IpoRepository(NpgsqlDataSource dataSource)
 {
     public async Task<Guid> UpsertAsync(IpoRecord ipo, CancellationToken cancellationToken)
+    {
+        // A newly supplied provider slug must be reconciled before it can duplicate a reviewed issuer.
+        if (ReviewedIpoData.Data.Supplements.Any(x => x.Slug != ipo.Slug && ReviewedIpoData.SameIssuer(x.CompanyName, ipo.CompanyName)))
+            throw new InvalidDataException("Provider identity conflicts with a reviewed IPO supplement; review required.");
+        return await UpsertCoreAsync(ReviewedIpoData.Apply(ipo), false, cancellationToken)
+            ?? throw new InvalidOperationException("IPO upsert did not return an id.");
+    }
+
+    internal async Task<Guid?> UpsertSupplementAsync(IpoRecord ipo, CancellationToken cancellationToken)
+    {
+        // Reject a different slug for the same issuer rather than publishing duplicate IPOs.
+        await using var identity = dataSource.CreateCommand("SELECT \"Slug\" FROM ipos WHERE lower(\"CompanyName\") LIKE @Name AND \"Slug\" <> @Slug LIMIT 1");
+        Add(identity, "Name", ipo.CompanyName.ToLowerInvariant() + "%");
+        Add(identity, "Slug", ipo.Slug);
+        if (await identity.ExecuteScalarAsync(cancellationToken) is not null)
+            throw new InvalidDataException("Reviewed catalogue supplement has a conflicting provider identity; review required.");
+        return await UpsertCoreAsync(ipo, true, cancellationToken);
+    }
+
+    private async Task<Guid?> UpsertCoreAsync(IpoRecord ipo, bool supplemental, CancellationToken cancellationToken)
     {
         const string sql = """
             INSERT INTO ipos (
@@ -28,7 +49,8 @@ public sealed class IpoRepository(NpgsqlDataSource dataSource)
             ON CONFLICT ("Slug") DO UPDATE SET
                 "CompanyName" = EXCLUDED."CompanyName",
                 "Description" = EXCLUDED."Description",
-                "Status" = EXCLUDED."Status",
+                "Status" = CASE WHEN ipos."Status" = 'Listed' AND EXCLUDED."Status" IN ('Upcoming', 'Open', 'Closed')
+                    THEN 'Listed' ELSE EXCLUDED."Status" END,
                 "MarketType" = EXCLUDED."MarketType",
                 "Exchanges" = EXCLUDED."Exchanges",
                 "IssueSize" = EXCLUDED."IssueSize",
@@ -51,11 +73,13 @@ public sealed class IpoRepository(NpgsqlDataSource dataSource)
                 "SourceUrl" = EXCLUDED."SourceUrl",
                 "SourceUpdatedAt" = EXCLUDED."SourceUpdatedAt",
                 "UpdatedAt" = EXCLUDED."UpdatedAt"
+            WHERE NOT @Supplemental OR ipos."SourceName" = 'Reviewed public sources'
             RETURNING "Id";
             """;
 
         await using var command = dataSource.CreateCommand(sql);
         var id = Guid.NewGuid();
+        Add(command, "Supplemental", supplemental);
         Add(command, "Id", id);
         Add(command, "Slug", ipo.Slug);
         Add(command, "CompanyName", ipo.CompanyName);
@@ -85,8 +109,7 @@ public sealed class IpoRepository(NpgsqlDataSource dataSource)
         Add(command, "CreatedAt", ipo.CreatedAt);
         Add(command, "UpdatedAt", ipo.UpdatedAt);
 
-        return (Guid)(await command.ExecuteScalarAsync(cancellationToken)
-            ?? throw new InvalidOperationException("IPO upsert did not return an id."));
+        return await command.ExecuteScalarAsync(cancellationToken) is Guid saved ? saved : null;
     }
 
     public async Task ReplaceTimelineEventsAsync(

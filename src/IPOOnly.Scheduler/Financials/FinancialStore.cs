@@ -4,6 +4,30 @@ namespace IPOOnly.Scheduler.Financials;
 
 public sealed class FinancialStore(NpgsqlDataSource dataSource)
 {
+    internal async Task VerifySavedAsync(Guid ipoId, IReadOnlyList<FinancialObservation> expected, CancellationToken token)
+    {
+        await using var command = dataSource.CreateCommand("""
+            SELECT "Metric", "PeriodEnd", "Basis", "Frequency", "Value", "Currency", "Unit", "Source", "SourceUrl", "PageNumber"
+            FROM "IpoFinancials" WHERE "IpoId" = @id
+            """);
+        command.CommandTimeout = 5;
+        command.Parameters.AddWithValue("id", ipoId);
+        await using var reader = await command.ExecuteReaderAsync(token);
+        var seen = new HashSet<(string, DateOnly)>();
+        while (await reader.ReadAsync(token))
+        {
+            var metric = reader.GetString(0); var period = reader.GetFieldValue<DateOnly>(1);
+            var row = expected.SingleOrDefault(x => x.Metric == metric && x.PeriodEnd == period);
+            if (row is null || !seen.Add((metric, period)) || reader.GetString(2) != row.Basis
+                || reader.GetString(3) != row.Frequency || reader.GetDecimal(4) != row.Value
+                || reader.GetString(5) != row.Currency || reader.GetString(6) != row.Unit
+                || reader.GetString(7) != row.Source || reader.GetString(8) != row.SourceUrl
+                || (reader.IsDBNull(9) ? (int?)null : reader.GetInt32(9)) != row.PageNumber)
+                throw new InvalidDataException("Saved financial acceptance mismatch.");
+        }
+        if (seen.Count != expected.Count) throw new InvalidDataException("Saved financial acceptance row count mismatch.");
+    }
+
     public async Task<bool> IsFreshAsync(Guid ipoId, CancellationToken token)
     {
         await using var query = dataSource.CreateCommand("SELECT MAX(\"RetrievedAtUtc\") FROM \"IpoFinancials\" WHERE \"IpoId\" = @id");

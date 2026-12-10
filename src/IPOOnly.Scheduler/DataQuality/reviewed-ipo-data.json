@@ -1,0 +1,454 @@
+{
+  "version": "2026-12-10.1",
+  "corrections": [
+    {
+      "slug": "atomberg-technologies-limited-ipo",
+      "companyName": "Atomberg Technologies IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/atomberg-technologies-ipo/3227/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-16",
+        "issueSize": 1329.57,
+        "exchanges": 3
+      }
+    },
+    {
+      "slug": "oyo-ipo",
+      "companyName": "Oravel Stays (OYO) IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/oyo-ipo/2843/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-16",
+        "issueSize": 3350.0,
+        "exchanges": 3
+      }
+    },
+    {
+      "slug": "lalbaba-engineering-limited-ipo",
+      "companyName": "Lalbaba Engineering IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/lalbaba-engineering-ipo/2660/",
+        "https://lalbabagroup.com/md/Inprinciple_NSE_Lalbaba_sd.pdf"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-15",
+        "issueSize": 967.0,
+        "exchanges": 3
+      }
+    },
+    {
+      "slug": "social-worth-technologies-limited-ipo",
+      "companyName": "Social Worth Technologies IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/social-worth-technologies-ipo/3164/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-15",
+        "issueSize": 1418.81,
+        "exchanges": 3
+      }
+    },
+    {
+      "slug": "aditya-creative-ornaments-limited-ipo",
+      "companyName": "Aditya Creative Ornaments IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/aditya-creative-ornaments-ipo/3237/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-14",
+        "issueSize": 55.08
+      }
+    },
+    {
+      "slug": "incred-holdings-limited-ipo",
+      "companyName": "InCred Holdings IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/incred-holdings-ipo/2797/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-14",
+        "issueSize": 1494.05
+      }
+    },
+    {
+      "slug": "sobo-films-holdings-limited-ipo",
+      "companyName": "Sobo Films Holdings IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/sobo-films-holdings-ipo/2717/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-14",
+        "issueSize": 27.8
+      }
+    },
+    {
+      "slug": "veritas-finance-limited-ipo",
+      "companyName": "Veritas Finance IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/veritas-finance-ipo/2006/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-14",
+        "issueSize": 1183.57
+      }
+    },
+    {
+      "slug": "mehta-hitech-industries-limited-ipo",
+      "companyName": "Mehta Hitech Industries IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/mehta-hitech-ipo/2833/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-11",
+        "issueSize": 153.24
+      }
+    },
+    {
+      "slug": "milestone-gears-limited-ipo",
+      "companyName": "Milestone Gears IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/milestone-gears-ipo/2799/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-11",
+        "issueSize": 975.0
+      }
+    },
+    {
+      "slug": "mother-agri-food-limited-ipo",
+      "companyName": "Mother Agri Food IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/mother-agri-food-ipo/2814/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-11",
+        "issueSize": 26.57
+      }
+    },
+    {
+      "slug": "cloud-interiors-limited-ipo",
+      "companyName": "Cloud Interiors IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/cloud-interiors-ipo/3146/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-10",
+        "issueSize": 43.03
+      }
+    },
+    {
+      "slug": "gujarat-victory-forging-limited-ipo",
+      "companyName": "Gujarat Victory Forging IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/gujarat-victory-forging-ipo/2975/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-10",
+        "issueSize": 281.2
+      }
+    },
+    {
+      "slug": "shreyas-fabtech-limited-ipo",
+      "companyName": "Shreyas Fabtech IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/shreyas-fabtech-ipo/2466/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-10",
+        "issueSize": 40.4
+      }
+    },
+    {
+      "slug": "yogiraj-powertech-limited-ipo",
+      "companyName": "Yogiraj Powertech IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/yogiraj-powertech-ipo/2996/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-10",
+        "issueSize": 52.73
+      }
+    },
+    {
+      "slug": "integris-medtech-limited-ipo",
+      "companyName": "Integris Medtech IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-09",
+        "issueSize": 1112.6
+      }
+    },
+    {
+      "slug": "shree-balajee-tapes-and-packaging-limited-ipo",
+      "companyName": "Shree Balajee Tapes & Packaging IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-09",
+        "issueSize": 16.54
+      }
+    },
+    {
+      "slug": "tmc-transformers-india-limited-ipo",
+      "companyName": "TMC Transformers (India) IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-09",
+        "issueSize": 549.79
+      }
+    },
+    {
+      "slug": "travelstack-tech-limited-ipo",
+      "companyName": "Travelstack Tech IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-09",
+        "issueSize": 662.65
+      }
+    },
+    {
+      "slug": "encube-ethicals-limited-ipo",
+      "companyName": "Encube Ethicals IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-08",
+        "issueSize": 2830.79
+      }
+    },
+    {
+      "slug": "vishwas-refoils-and-consumer-limited-ipo",
+      "companyName": "Vishwas Refoils & Consumer IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-08",
+        "issueSize": 25.78
+      }
+    },
+    {
+      "slug": "monomark-engineering-india-limited-ipo",
+      "companyName": "Monomark Engineering (India) IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-07",
+        "issueSize": 175.5,
+        "confirmedListingDate": "2026-12-09"
+      }
+    },
+    {
+      "slug": "swara-baby-products-limited-ipo",
+      "companyName": "Swara Baby Products IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/",
+        "https://www.chittorgarh.com/ipo/swara-baby-products-ipo/3186/",
+        "https://nsearchives.nseindia.com/corporate/BRAINBEES_08122026120445_DisclosureunderReg30_SaleofStake.pdf"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-07",
+        "issueSize": 631.69,
+        "confirmedListingDate": "2026-12-09"
+      }
+    },
+    {
+      "slug": "a-j-packaging-limited-ipo",
+      "companyName": "A J Packaging IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-04",
+        "issueSize": 54.0
+      }
+    },
+    {
+      "slug": "matangi-rubber-limited-ipo",
+      "companyName": "Matangi Rubber IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-04",
+        "issueSize": 125.16
+      }
+    },
+    {
+      "slug": "airpro-technology-india-limited-ipo",
+      "companyName": "Airpro Technology India IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-02",
+        "issueSize": 35.64
+      }
+    },
+    {
+      "slug": "foodlink-fandb-holdings-india-limited-ipo",
+      "companyName": "Foodlink F&B Holdings (India) IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-01",
+        "issueSize": 360.76
+      }
+    },
+    {
+      "slug": "shree-siddhivinayak-greentech-industries-limited-ipo",
+      "companyName": "Shree Siddhivinayak Greentech Industries IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-11-30",
+        "issueSize": 93.66
+      }
+    },
+    {
+      "slug": "mahanadi-coalfields-limited-ipo",
+      "companyName": "Mahanadi Coalfields IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-11-25",
+        "issueSize": 8981.12
+      }
+    },
+    {
+      "slug": "watrana-rentals-limited-ipo",
+      "companyName": "Watrana Rentals IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-11-25",
+        "issueSize": 120.1
+      }
+    },
+    {
+      "slug": "crystal-crop-protection-limited-ipo",
+      "companyName": "Crystal Crop Protection IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-11-23",
+        "issueSize": 455.72
+      }
+    },
+    {
+      "slug": "antala-industries-limited-ipo",
+      "companyName": "Antala Industries IPO",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.investorgain.com/report/current-ipo/394/all/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-11-06",
+        "issueSize": 22.98
+      }
+    },
+    {
+      "slug": "govindah-nutrition-limited-ipo",
+      "companyName": "Govindah Nutrition",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.chittorgarh.com/ipo/govindah-nutrition-ipo/2744/",
+        "https://www.investorgain.com/ipo/govindah-nutrition-ipo/2002/"
+      ],
+      "fields": {
+        "allotmentDate": "2026-12-16",
+        "issueSize": 72.08,
+        "exchanges": 2
+      }
+    }
+  ],
+  "supplements": [
+    {
+      "slug": "govindah-nutrition-limited-ipo",
+      "companyName": "Govindah Nutrition",
+      "marketType": "SME",
+      "exchanges": 2,
+      "priceBandMinimum": 169,
+      "priceBandMaximum": 178,
+      "lotSize": 800,
+      "minimumInvestment": 284800,
+      "issueSize": 72.08,
+      "openDate": "2026-12-11",
+      "closeDate": "2026-12-15",
+      "allotmentDate": "2026-12-16",
+      "refundDate": "2026-12-17",
+      "dematCreditDate": "2026-12-17",
+      "listingDate": "2026-12-18",
+      "registrar": "Bigshare Services Pvt Ltd",
+      "sourceName": "Reviewed public sources",
+      "sourceUrl": "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796715017672_1434.pdf",
+      "reviewedAtUtc": "2026-12-10T04:30:00Z",
+      "sources": [
+        "https://www.chittorgarh.com/ipo/govindah-nutrition-ipo/2744/",
+        "https://www.investorgain.com/ipo/govindah-nutrition-ipo/2002/"
+      ]
+    }
+  ]
+}

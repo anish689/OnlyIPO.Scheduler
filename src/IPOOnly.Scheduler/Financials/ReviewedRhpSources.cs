@@ -8,6 +8,15 @@ internal static class ReviewedRhpSources
 {
     private static readonly ReviewedRhpSource[] Sources =
     [
+        new("atomberg-technologies-limited-ipo", "https://www.sebi.gov.in/filings/public-issues/dec-2026/atomberg-technologies-limited-rhp_91873.html",
+            "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796617177892.pdf",
+            "44cac0e37ba89e0c748e8bb20d9a768542d670cb401a8301a891b630a5c6117f", "consolidated", 363),
+        new("social-worth-technologies-limited-ipo", "https://www.sebi.gov.in/filings/public-issues/dec-2026/social-worth-technologies-limited-rhp_106126.html",
+            "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796704805689.pdf",
+            "5948bb3a8bcc99a980f40fb7165b1d4cedc40886659e5e31c76679a49b5046fb", "consolidated", 318),
+        new("oyo-ipo", "https://www.sebi.gov.in/filings/public-issues/dec-2026/oravel-stays-limited-rhp_106105.html",
+            "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796628228140.PDF",
+            "1fd93de600c97b3e1431175939cd7f3e43b66bd7d87fc69c43002a640bda0131", "consolidated", 652),
         new("gujarat-victory-forging-limited-ipo", "https://www.sebi.gov.in/filings/public-issues/dec-2026/gujarat-victory-forgings-limited-rhp_80600.html",
             "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796200663505.pdf",
             "8983ff890880a8fd4cdbe73fda3fe497f60cbecaa189991d9a9a5005fefa3add", "consolidated", 276),

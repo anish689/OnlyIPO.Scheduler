@@ -86,3 +86,17 @@ Issue #99 records Nuvama HTTP502 at 4 December 19:41:59 UTC and again 19:45:40 U
 Only the compiled target URL, emitted source provenance and matching fixture change; issuer, source filing, checksum, financial values, geometry, page/basis checks and budgets remain unchanged. The old Nuvama URL is no longer an accepted URL for this exact parser profile, and remains outside the general host allowlist. No automatic fallback host or 502 retry is added. Stage using the existing bounded `financials-three-sources` task, which forces strict source/coverage validation for the reviewed trio even when ordinary freshness checks would skip them; then validate production. This is source recovery, not proof that Nuvama's outage or GitHub's missed schedule events are resolved.
 
 Local validation passed 114 focused tests, with one PostgreSQL-only case deferred to required CI. The complete cached SEBI PDF passed the mapped enrichment service and matched all six independently reviewed values, including both negative profit years and exact source/basis/page metadata. Wrong-issuer input was rejected before any request. The smoke check used an in-memory HTTP handler and no database; hosted downloads and committed saves remain separate acceptance.
+
+## Three audited filing-page failures — 10 December 2026
+
+Issue #109 adds exact adapters for Atomberg Technologies, Social Worth Technologies and Oravel Stays (OYO). Public Upstox issue metadata supplies SEBI filing HTML rather than PDF bytes. Each exact issuer/filing URL is now bound to the official embedded PDF, its complete SHA-256, physical page count and reviewed annual table. General host permissions and retry budgets are unchanged.
+
+| Issuer | Physical PDF page / total | FY2026 / FY2025 / FY2024 revenue, INR crore | FY2026 / FY2025 / FY2024 PAT, INR crore |
+| --- | --- | --- | --- |
+| Atomberg | 363 / 581 | 1293.767 / 959.512 / 796.976 | -148.881 / -117.405 / -199.080 |
+| Social Worth | 318 / 540 | 1584.548 / 1208.940 / 771.863 | 257.465 / 113.732 / 101.248 |
+| Oravel | 652 / 1224 | 9357.984 / 6252.831 / 5388.789 | 994.184 / 244.822 / 229.579 |
+
+All three are explicitly consolidated, yearly, INR millions converted to crore by division by 10. Six-month/quarter columns are excluded. Total restated profit is used, not comprehensive income or owner-only profit. The geometry fixture contains only bounded factual anchors, headings and selected rows. Oravel's cover has two off-page glyphs; its adapter validates issuer identity and basis on the financial statement, plus the full-document hash and page count, without weakening the page-geometry validator.
+
+The separate oracle was checked against the official table images. A local full-PDF smoke opened all three cached documents through the public parser and matched all 18 observations. Strict `financials-audited-sources` acceptance forces these three source/coverage checks and stops on the first failure. Hosted downloads, persisted values, ordinary future refresh and natural schedule reliability remain separate checks and must be recorded in release evidence. Existing financial data is retained on a failed or unknown document; no failure is relabelled as empty success.
