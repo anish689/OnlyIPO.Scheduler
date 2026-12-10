@@ -8,6 +8,20 @@ namespace IPOOnly.Scheduler.Tests;
 public sealed class FinancialTransferPolicyTests
 {
     [Fact]
+    public void Transfer_diagnostics_expose_only_bounded_framework_categories()
+    {
+        var error = new IOException("private-url?token=secret", new EndOfStreamException("private-body"));
+        var result = FinancialTransferPolicy.DiagnosticChain(error);
+        Assert.Equal("Io:0x80131620>EndOfStream", result);
+        Assert.DoesNotContain("private", result);
+        Assert.DoesNotContain("secret", result);
+        Exception deep = error;
+        for (var i = 0; i < 12; i++) deep = new Exception("secret", deep);
+        Assert.Equal(8, FinancialTransferPolicy.DiagnosticChain(deep).Split('>').Length);
+        Assert.False(FinancialTransferPolicy.CanRetry(FinancialTransferPolicy.Classify(error, default)));
+    }
+
+    [Fact]
     public void Confirmed_body_end_or_wrapped_connection_reset_is_eligible()
     {
         Assert.Equal(FinancialTransferCategory.ResponseEnded, FinancialTransferPolicy.Classify(
