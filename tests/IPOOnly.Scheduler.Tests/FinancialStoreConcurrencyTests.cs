@@ -51,6 +51,10 @@ public sealed class FinancialStoreConcurrencyTests
                 return (decimal)(await read.ExecuteScalarAsync())!;
             }
             await store.SaveAsync(id, Rows(10), CancellationToken.None);
+            await store.VerifySavedAsync(id, Rows(10), CancellationToken.None);
+            await Assert.ThrowsAsync<InvalidDataException>(() => store.VerifySavedAsync(id, Rows(11), CancellationToken.None));
+            await Assert.ThrowsAsync<InvalidDataException>(() => store.VerifySavedAsync(id, Rows(10).Take(1).ToArray(), CancellationToken.None));
+            await Assert.ThrowsAsync<InvalidDataException>(() => store.VerifySavedAsync(Guid.NewGuid(), Rows(10), CancellationToken.None));
 
             // A user's in-flight watchlist insert holds KEY SHARE on the parent IPO.
             await using var userConnection = await db.OpenConnectionAsync();
