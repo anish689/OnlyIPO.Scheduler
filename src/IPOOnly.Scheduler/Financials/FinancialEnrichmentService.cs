@@ -186,8 +186,8 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
         // Fixed enums/scalars only. Never pass the exception, URL, body or provider text to logging.
         logger.Log(retryEligible || category == FinancialTransferCategory.Cancelled ? LogLevel.Warning : LogLevel.Error,
             new EventId(2004, "SourceDiagnostic"),
-            "RHP transfer interruption Stage={Stage} Attempt={Attempt} BufferedBytes={BufferedBytes} DeclaredLength={DeclaredLength} ElapsedMs={ElapsedMs} Category={Category} RetryEligible={RetryEligible}",
-            stage, attempt, bufferedBytes, declaredLength, elapsedMs, category.ToString(), retryEligible);
+            "RHP transfer interruption Stage={Stage} Attempt={Attempt} BufferedBytes={BufferedBytes} DeclaredLength={DeclaredLength} ElapsedMs={ElapsedMs} Category={Category} RetryEligible={RetryEligible} ExceptionChain={ExceptionChain}",
+            stage, attempt, bufferedBytes, declaredLength, elapsedMs, category.ToString(), retryEligible, FinancialTransferPolicy.DiagnosticChain(error));
     }
 
     public static bool AllowedRhp(string? value) => Uri.TryCreate(value, UriKind.Absolute, out var uri)

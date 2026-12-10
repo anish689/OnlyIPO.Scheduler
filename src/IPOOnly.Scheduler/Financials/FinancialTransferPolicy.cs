@@ -32,4 +32,23 @@ internal static class FinancialTransferPolicy
 
     internal static bool CanRetry(FinancialTransferCategory category) =>
         category is FinancialTransferCategory.ResponseEnded or FinancialTransferCategory.ConnectionReset;
+
+    // Fixed framework categories/codes only; exception messages, filenames and URLs are never emitted.
+    internal static string DiagnosticChain(Exception error)
+    {
+        var parts = new List<string>();
+        for (Exception? current = error; current is not null && parts.Count < 8; current = current.InnerException)
+            parts.Add(current switch {
+                SocketException socket => $"Socket:{socket.SocketErrorCode}",
+                HttpIOException http => $"HttpIo:{http.HttpRequestError}",
+                HttpRequestException http => $"HttpRequest:{http.HttpRequestError}",
+                AuthenticationException => "TlsAuthentication",
+                OperationCanceledException => "Cancelled",
+                TimeoutException => "Timeout",
+                EndOfStreamException => "EndOfStream",
+                IOException io => $"Io:0x{io.HResult:X8}",
+                _ => "Other"
+            });
+        return string.Join(">", parts);
+    }
 }
