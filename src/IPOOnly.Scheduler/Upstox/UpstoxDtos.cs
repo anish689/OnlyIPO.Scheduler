@@ -129,6 +129,9 @@ public sealed class UpstoxIpoDetail
     [JsonPropertyName("drhp_url")]
     public string? DrhpUrl { get; init; }
 
+    [JsonPropertyName("allotment_start_date")]
+    public string? AllotmentStartDate { get; init; }
+
     [JsonPropertyName("allotment_date")]
     public string? AllotmentDate { get; init; }
 
@@ -158,6 +161,9 @@ public sealed class UpstoxIpoTimeline
 
     [JsonPropertyName("application_end_date")]
     public string? ApplicationEndDate { get; init; }
+
+    [JsonPropertyName("allotment_start_date")]
+    public string? AllotmentStartDate { get; init; }
 
     [JsonPropertyName("allotment_date")]
     public string? AllotmentDate { get; init; }

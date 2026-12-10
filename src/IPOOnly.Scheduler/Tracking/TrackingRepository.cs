@@ -37,7 +37,7 @@ public sealed class TrackingRepository(NpgsqlDataSource source, IOptions<Trackin
                 m."Id", m."InstrumentKey", (SELECT max(p."TradeDate") FROM "ListedPriceSnapshots" p WHERE p."ListedInstrumentId" = m."Id")
             FROM ipos i LEFT JOIN identities d ON d.slug = i."Slug"
             LEFT JOIN "ListedInstruments" m ON m."IpoId" = i."Id"
-            WHERE i."SourceName" = 'Upstox' AND i."Status" <> 'Withdrawn'
+            WHERE i."SourceName" IN ('Upstox', 'Upstox + reviewed public sources') AND i."Status" <> 'Withdrawn'
                 AND (i."ListingDate" AT TIME ZONE 'Asia/Kolkata')::date < @today
                 AND ((i."ListingDate" AT TIME ZONE 'Asia/Kolkata')::date >= @since
                     {{savedCandidates}})

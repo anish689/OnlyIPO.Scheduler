@@ -127,6 +127,55 @@ public static class ReviewedRhpFinancialParser
 
     private static readonly Profile[] Profiles =
     [
+        new("44cac0e37ba89e0c748e8bb20d9a768542d670cb401a8301a891b630a5c6117f", "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796617177892.pdf", 581, 363, "consolidated",
+            [new(400, 449), new(450, 497), new(498, 545)], [new(687, 692), new(562, 568)], [
+            new(1, 595.32, 842.04, [
+                new(new(450, 553, 814, 821), "RED HERRING PROSPECTUS"),
+                new(new(475, 553, 807, 814), "Dated: December 6, 2026"),
+                new(new(195, 435, 701, 712), "ATOMBERG TECHNOLOGIES LIMITED")
+            ]),
+            new(363, 612, 792, [
+                new(new(55, 260, 749, 756), "Atomberg Technologies Limited (formerly known as Atomberg Technologies Private Limited)"),
+                new(new(55, 215, 735, 741), "Annexure II - Restated Consolidated Summary Statement of Profit and Loss"),
+                new(new(55, 185, 728, 735), "All amounts are in INR millions unless otherwise specified"),
+                new(new(60, 200, 687, 692), "Revenue from operations"),
+                new(new(60, 200, 562, 568), "Restated Profit / (Loss) after tax for the period / year"),
+                new(new(400, 449, 707, 722), "For the year ended March 31, 2026"),
+                new(new(450, 497, 707, 722), "For the year ended March 31, 2025"),
+                new(new(498, 545, 707, 722), "For the year ended March 31, 2024")
+            ])
+        ]),
+        new("5948bb3a8bcc99a980f40fb7165b1d4cedc40886659e5e31c76679a49b5046fb", "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796704805689.pdf", 540, 318, "consolidated",
+            [new(394, 443), new(444, 492), new(493, 542)], [new(653, 660), new(491, 498)], [
+            new(1, 595.32, 841.92, [
+                new(new(450, 560, 814, 821), "RED HERRING PROSPECTUS"),
+                new(new(480, 560, 807, 814), "Dated: December 4, 2026"),
+                new(new(195, 450, 692, 704), "SOCIAL WORTH TECHNOLOGIES LIMITED")
+            ]),
+            new(318, 595.32001, 841.91998, [
+                new(new(65, 510, 804, 813), "Social Worth Technologies Limited (formerly known as Social Worth Technologies Private Limited)"),
+                new(new(65, 335, 784, 791), "Annexure II- Restated Consolidated Summary Statement of Profit and Loss"),
+                new(new(65, 250, 774, 783), "(All amounts are in INR Million, except as stated otherwise)"),
+                new(new(65, 275, 653, 660), "Total revenue from operations"),
+                new(new(65, 285, 491, 498), "(IX) Restated profit for the period/year (VII - VIII)"),
+                new(new(394, 443, 715, 765), "For the year ended March 31, 2026"),
+                new(new(444, 492, 715, 765), "For the year ended March 31, 2025"),
+                new(new(493, 542, 715, 765), "For the year ended March 31, 2024")
+            ])
+        ]),
+        new("1fd93de600c97b3e1431175939cd7f3e43b66bd7d87fc69c43002a640bda0131", "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796628228140.PDF", 1224, 652, "consolidated",
+            [new(366, 428), new(429, 491), new(492, 554)], [new(691, 699), new(380, 389)], [
+            new(652, 595.276, 841.89, [
+                new(new(40, 150, 810, 819), "Oravel Stays Limited"),
+                new(new(40, 380, 797, 806), "Annexure II - Restated Consolidated Summary Statement of Profit and Loss"),
+                new(new(40, 265, 785, 794), "(All amount in INR Millions unless otherwise stated)"),
+                new(new(40, 225, 691, 699), "Revenue from operations 22"),
+                new(new(40, 235, 380, 389), "Restated profit for the period/year"),
+                new(new(366, 428, 713, 756), "For the year ended 31 March 2026"),
+                new(new(429, 491, 713, 756), "For the year ended 31 March 2025"),
+                new(new(492, 554, 713, 756), "For the year ended 31 March 2024")
+            ])
+        ]),
         new("8983ff890880a8fd4cdbe73fda3fe497f60cbecaa189991d9a9a5005fefa3add", "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796200663505.pdf", 449, 276, "consolidated",
             [new(345, 413), new(413, 487), new(487, 558)], [new(644, 651), new(434, 442)], [
             new(1, 595.44, 841.68, [

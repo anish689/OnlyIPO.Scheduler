@@ -42,7 +42,7 @@ test('bounded acceptance keeps environment credentials, existing production guar
     // scheduled, full-recovery and targeted dispatch inputs.
     assert.ok(source.includes("github.event_name == 'schedule'"));
     assert.ok(source.includes('["open","upcoming","closed","listed","tracking","financials"]'));
-    assert.ok(source.includes("Financials__Enabled: ${{ (matrix.status == 'financials' || matrix.status == 'financials-three-sources') && 'true' || 'false' }}"));
+    assert.ok(source.includes("Financials__Enabled: ${{ (matrix.status == 'financials' || matrix.status == 'financials-audited-sources' || matrix.status == 'financials-three-sources') && 'true' || 'false' }}"));
     assert.ok(source.includes('financials-three-sources) bash ../scripts/financials-three-sources.sh ;;'));
     assert.match(source, /^          Financials__SkipFresh: 'true'$/m);
   }
@@ -77,7 +77,7 @@ test('production is opt-in, main-only and isolated from staging credentials', ()
   assert.ok(source.includes("if: always() && !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.PRODUCTION_SCHEDULER_ENABLED == 'true')"));
   assert.match(source, /^      max-parallel: 1$/m);
   assert.match(source, /^      fail-fast: false$/m);
-  assert.ok(source.includes('options: [all, open, upcoming, closed, listed, tracking, financials, financials-three-sources]'));
+  assert.ok(source.includes('options: [all, open, upcoming, closed, listed, tracking, financials, financials-audited-sources, financials-three-sources]'));
   assert.ok(source.includes("github.event_name == 'schedule' && '[\"open\",\"upcoming\",\"closed\",\"listed\",\"tracking\",\"financials\"]'"));
   assert.match(source, /^    environment: production$/m);
   assert.match(source, /^  group: youripo-production-refresh$/m);
@@ -131,4 +131,39 @@ test('source metadata is manual main-only, pinned, read-only and secret-minimal'
   assert.doesNotMatch(source, /--financials-backfill|--run-once|--tracking-once/);
   const program = readFileSync(new URL('../src/IPOOnly.Scheduler/Program.cs', import.meta.url), 'utf8');
   assert.ok(program.indexOf('FinancialSourceMetadata.RunAsync') < program.indexOf('Host.CreateApplicationBuilder'));
+});
+
+// A staging merge cannot silently deploy a different production worker.
+test('production requires an immutable accepted worker revision', () => {
+  const source = workflow('production-refresh');
+  assert.ok(source.includes("vars.PRODUCTION_SCHEDULER_REVISION || 'de41d2e48e35ca50b8221363a058c6f52bd63030'"));
+  assert.ok(source.includes('[[ "$APPROVED_WORKER_REVISION" =~ ^[0-9a-f]{40}$ ]]'));
+  assert.ok(source.includes('persist-credentials: false'));
+});
+
+test('audited-source acceptance is manual, fixed, serial and stops at the first failure', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'onlyipo-three-sources-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const trace = join(directory, 'calls');
+  writeFileSync(join(directory, 'dotnet'), '#!/usr/bin/env bash\ntest "${Financials__RequireReviewedCoverage:-}" = true || exit 91\nprintf "%s|%s\\n" "$Financials__Slug" "$*" >> "$TEST_TRACE"\nif [ "$Financials__Slug" = "${TEST_FAIL_SLUG:-}" ]; then exit 7; fi\n', { mode: 0o700 });
+  writeFileSync(join(directory, 'sleep'), '#!/usr/bin/env bash\nprintf "sleep|%s\\n" "$*" >> "$TEST_TRACE"\n', { mode: 0o700 });
+  const slugs = ['atomberg-technologies-limited-ipo', 'social-worth-technologies-limited-ipo', 'oyo-ipo'];
+  const invoke = (overrides = {}, args = []) => {
+    rmSync(trace, { force: true });
+    const result = spawnSync('bash', [new URL('./financials-audited-sources.sh', import.meta.url).pathname, ...args], {
+      encoding: 'utf8', env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, TEST_TRACE: trace,
+        GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main', TEST_FAIL_SLUG: '', ...overrides }
+    });
+    return { ...result, calls: existsSync(trace) ? readFileSync(trace, 'utf8').trim().split('\n') : [] };
+  };
+  const full = invoke();
+  assert.equal(full.status, 0);
+  assert.deepEqual(full.calls, slugs.flatMap((slug, i) => [...(i ? ['sleep|1'] : []), `${slug}|IPOOnly.Scheduler.dll --financials-once`]));
+  assert.match(full.stdout, /not scheduled full recovery/);
+  const failed = invoke({ TEST_FAIL_SLUG: slugs[1] });
+  assert.equal(failed.status, 7);
+  assert.deepEqual(failed.calls, full.calls.slice(0, 3));
+  for (const blocked of [invoke({ GITHUB_EVENT_NAME: 'schedule' }), invoke({ GITHUB_REF: 'refs/heads/feature' }), invoke({}, ['arbitrary-slug'])]) {
+    assert.equal(blocked.status, 1); assert.deepEqual(blocked.calls, []);
+  }
 });

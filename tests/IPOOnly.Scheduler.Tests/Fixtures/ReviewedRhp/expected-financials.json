@@ -120,6 +120,93 @@
           "currency": "INR"
         }
       ]
+    },
+    {
+      "slug": "atomberg-technologies-limited-ipo",
+      "basis": "consolidated",
+      "pdfPage": 363,
+      "sha256": "44cac0e37ba89e0c748e8bb20d9a768542d670cb401a8301a891b630a5c6117f",
+      "rows": [
+        {
+          "periodEnd": "2026-03-31",
+          "revenue_from_operations": "1293.767",
+          "profit_after_tax": "-148.881",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2025-03-31",
+          "revenue_from_operations": "959.512",
+          "profit_after_tax": "-117.405",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2024-03-31",
+          "revenue_from_operations": "796.976",
+          "profit_after_tax": "-199.080",
+          "unit": "crore",
+          "currency": "INR"
+        }
+      ]
+    },
+    {
+      "slug": "social-worth-technologies-limited-ipo",
+      "basis": "consolidated",
+      "pdfPage": 318,
+      "sha256": "5948bb3a8bcc99a980f40fb7165b1d4cedc40886659e5e31c76679a49b5046fb",
+      "rows": [
+        {
+          "periodEnd": "2026-03-31",
+          "revenue_from_operations": "1584.548",
+          "profit_after_tax": "257.465",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2025-03-31",
+          "revenue_from_operations": "1208.940",
+          "profit_after_tax": "113.732",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2024-03-31",
+          "revenue_from_operations": "771.863",
+          "profit_after_tax": "101.248",
+          "unit": "crore",
+          "currency": "INR"
+        }
+      ]
+    },
+    {
+      "slug": "oyo-ipo",
+      "basis": "consolidated",
+      "pdfPage": 652,
+      "sha256": "1fd93de600c97b3e1431175939cd7f3e43b66bd7d87fc69c43002a640bda0131",
+      "rows": [
+        {
+          "periodEnd": "2026-03-31",
+          "revenue_from_operations": "9357.984",
+          "profit_after_tax": "994.184",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2025-03-31",
+          "revenue_from_operations": "6252.831",
+          "profit_after_tax": "244.822",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2024-03-31",
+          "revenue_from_operations": "5388.789",
+          "profit_after_tax": "229.579",
+          "unit": "crore",
+          "currency": "INR"
+        }
+      ]
     }
   ]
 }

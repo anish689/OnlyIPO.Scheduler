@@ -6,7 +6,7 @@ on:
       task:
         description: One-shot task (all includes all six partitions; staging only)
         type: choice
-        options: [ipo, all, tracking, financials, financials-three-sources]
+        options: [ipo, all, tracking, financials, financials-audited-sources, financials-three-sources]
         default: ipo
         required: true
       recovery_cycle:
@@ -63,7 +63,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        status: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.task == 'financials-three-sources' && '["financials-three-sources"]' || inputs.task == 'financials' && '["financials"]' || inputs.task == 'tracking' && '["tracking"]' || (github.event_name == 'schedule' || inputs.task == 'all') && '["open","upcoming","closed","listed","tracking","financials"]' || '["open","upcoming","closed","listed"]') }}
+        status: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.task == 'financials-audited-sources' && '["financials-audited-sources"]' || inputs.task == 'financials-three-sources' && '["financials-three-sources"]' || inputs.task == 'financials' && '["financials"]' || inputs.task == 'tracking' && '["tracking"]' || (github.event_name == 'schedule' || inputs.task == 'all') && '["open","upcoming","closed","listed","tracking","financials"]' || '["open","upcoming","closed","listed"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -88,16 +88,16 @@ jobs:
           ConnectionStrings__IPOOnlyDatabase: ${{ secrets.STAGING_DATABASE_CONNECTION }}
           Upstox__AnalyticsToken: ${{ secrets.STAGING_UPSTOX_TOKEN }}
           DocumentEnrichment__Enabled: 'false'
-          Financials__Enabled: ${{ (matrix.status == 'financials' || matrix.status == 'financials-three-sources') && 'true' || 'false' }}
+          Financials__Enabled: ${{ (matrix.status == 'financials' || matrix.status == 'financials-audited-sources' || matrix.status == 'financials-three-sources') && 'true' || 'false' }}
           Financials__SkipFresh: 'true'
           # Staging ingestion role intentionally has no access to user watchlists.
           Tracking__IncludeWatchlisted: 'false'
-          TASK: ${{ matrix.status == 'financials-three-sources' && 'financials-three-sources' || matrix.status == 'financials' && 'financials' || matrix.status == 'tracking' && 'tracking' || 'ipo' }}
+          TASK: ${{ matrix.status == 'financials-audited-sources' && 'financials-audited-sources' || matrix.status == 'financials-three-sources' && 'financials-three-sources' || matrix.status == 'financials' && 'financials' || matrix.status == 'tracking' && 'tracking' || 'ipo' }}
           # Override every default array slot; the worker deduplicates statuses.
-          Scheduler__Statuses__0: ${{ (matrix.status == 'tracking' || matrix.status == 'financials' || matrix.status == 'financials-three-sources') && 'listed' || matrix.status }}
-          Scheduler__Statuses__1: ${{ (matrix.status == 'tracking' || matrix.status == 'financials' || matrix.status == 'financials-three-sources') && 'listed' || matrix.status }}
-          Scheduler__Statuses__2: ${{ (matrix.status == 'tracking' || matrix.status == 'financials' || matrix.status == 'financials-three-sources') && 'listed' || matrix.status }}
-          Scheduler__Statuses__3: ${{ (matrix.status == 'tracking' || matrix.status == 'financials' || matrix.status == 'financials-three-sources') && 'listed' || matrix.status }}
+          Scheduler__Statuses__0: ${{ (matrix.status == 'tracking' || matrix.status == 'financials' || matrix.status == 'financials-audited-sources' || matrix.status == 'financials-three-sources') && 'listed' || matrix.status }}
+          Scheduler__Statuses__1: ${{ (matrix.status == 'tracking' || matrix.status == 'financials' || matrix.status == 'financials-audited-sources' || matrix.status == 'financials-three-sources') && 'listed' || matrix.status }}
+          Scheduler__Statuses__2: ${{ (matrix.status == 'tracking' || matrix.status == 'financials' || matrix.status == 'financials-audited-sources' || matrix.status == 'financials-three-sources') && 'listed' || matrix.status }}
+          Scheduler__Statuses__3: ${{ (matrix.status == 'tracking' || matrix.status == 'financials' || matrix.status == 'financials-audited-sources' || matrix.status == 'financials-three-sources') && 'listed' || matrix.status }}
         run: |
           set -euo pipefail
           test -n "$ConnectionStrings__IPOOnlyDatabase" || { echo 'Missing staging database secret'; exit 1; }
@@ -107,6 +107,7 @@ jobs:
             ipo) dotnet IPOOnly.Scheduler.dll --run-once ;;
             tracking) dotnet IPOOnly.Scheduler.dll --tracking-once ;;
             financials) dotnet IPOOnly.Scheduler.dll --financials-backfill ;;
+            financials-audited-sources) bash ../scripts/financials-audited-sources.sh ;;
             financials-three-sources) bash ../scripts/financials-three-sources.sh ;;
             *) echo 'Unsupported task'; exit 1 ;;
           esac
