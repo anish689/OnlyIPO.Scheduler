@@ -97,11 +97,12 @@ public sealed class ReviewedIpoDataTests
     public async Task Repeated_provider_writes_preserve_corrections_and_supplements_cannot_overwrite_provider_data()
     {
         var schema = "ipo_review_" + Guid.NewGuid().ToString("N");
-        await using var admin = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("ONLYIPO_TEST_DATABASE")!);
+        var connectionString = Environment.GetEnvironmentVariable("ONLYIPO_TEST_DATABASE")!;
+        await using var admin = NpgsqlDataSource.Create(connectionString);
         await using (var create = admin.CreateCommand($"CREATE SCHEMA {schema}")) await create.ExecuteNonQueryAsync();
         try
         {
-            var settings = new NpgsqlConnectionStringBuilder(admin.ConnectionString) { SearchPath = schema };
+            var settings = new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = schema };
             await using var db = NpgsqlDataSource.Create(settings.ConnectionString);
             var columns = typeof(IpoRecord).GetProperties().Select(p => $"\"{p.Name}\" " + (p.PropertyType == typeof(string) ? "text" : p.PropertyType == typeof(int?) || p.PropertyType == typeof(int) ? "integer" : p.PropertyType == typeof(decimal?) ? "numeric" : "timestamptz")).ToList();
             columns.AddRange(new[] { "LogoUrl", "OfferType", "LeadManagers", "ExchangeAnnouncementUrl", "CompanyWebsiteUrl" }.Select(n => $"\"{n}\" text"));
