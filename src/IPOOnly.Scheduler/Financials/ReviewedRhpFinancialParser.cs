@@ -127,7 +127,7 @@ public static class ReviewedRhpFinancialParser
 
     private static readonly Profile[] Profiles =
     [
-        new("bb3ba8ffb64fd0e9232b48a6cca76267510e496482cf07714f8ba675e3f2caa5", "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796715017672_1434.pdf", 432, 259, "standalone",
+        new("bb3ba8ffb64fd0e9232b48a6cca76267510e496482cf07714f8ba675e3f2caa5", "https://www.govindahnutrition.com/_files/ugd/6f66a5_7e05ef6e53a04864824de81e3ab6a755.pdf", 432, 259, "standalone",
             [new(368, 428), new(429, 490), new(491, 552)], [new(717, 725), new(349, 357)], [
             new(1, 595.32, 841.92, [
                 new(new(450, 560, 795, 815), "Red Herring Prospectus December 07, 2026"),
