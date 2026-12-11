@@ -27,3 +27,7 @@ Production refresh now checks out the immutable `PRODUCTION_SCHEDULER_REVISION` 
 5. Record partial failures and freshness gaps; manual success does not close natural-schedule, hosting or historical incident gates.
 
 Rollback the worker pin to a previously accepted SHA only after reviewing its write behavior. The old worker lacks the correction overlay and can overwrite reviewed data, so pausing production refresh is safer than blindly reverting the worker. Restore data only via the established verified backup procedure and explicit incident recovery scope. There is no schema migration in this change. No DNS, billing, public access, notification activation or frontend changes are included.
+
+## Provider handoff observed on 10 December
+
+Govindah subsequently entered the provider feed with the exact same slug. The existing row is reused, the provider becomes its source for unreviewed fields, and the reviewed issue size, allotment date and exchange fields remain protected. The supplementary writer then skips that provider-owned row. Its new filing-page financial failure is handled by the exact-document adapter described in `reviewed-rhp-parser.md`.

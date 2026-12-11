@@ -207,6 +207,35 @@
           "currency": "INR"
         }
       ]
+    },
+    {
+      "slug": "govindah-nutrition-limited-ipo",
+      "basis": "standalone",
+      "pdfPage": 259,
+      "sha256": "bb3ba8ffb64fd0e9232b48a6cca76267510e496482cf07714f8ba675e3f2caa5",
+      "rows": [
+        {
+          "periodEnd": "2026-03-31",
+          "revenue_from_operations": "224.6187",
+          "profit_after_tax": "12.2231",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2025-03-31",
+          "revenue_from_operations": "176.6144",
+          "profit_after_tax": "8.0064",
+          "unit": "crore",
+          "currency": "INR"
+        },
+        {
+          "periodEnd": "2024-03-31",
+          "revenue_from_operations": "139.1483",
+          "profit_after_tax": "3.2693",
+          "unit": "crore",
+          "currency": "INR"
+        }
+      ]
     }
   ]
 }

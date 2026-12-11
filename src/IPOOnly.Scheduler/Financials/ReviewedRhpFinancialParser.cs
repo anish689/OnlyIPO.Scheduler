@@ -71,7 +71,7 @@ public static class ReviewedRhpFinancialParser
             if (table.Words.Any(w => w.Bottom >= box.Bottom && w.Bottom < box.Top
                 && w.Left < box.Left && w.Right > box.Left)) throw Failure("numeric_cell");
             var words = Select(table, box).OrderBy(w => w.Left).ToArray();
-            var value = ReadAmount(words, box) / 10m; // Each reviewed table explicitly states INR millions.
+            var value = ReadAmount(words, box) / profile.CroreDivisor; // Explicit reviewed unit anchor: millions /10, lakhs /100.
             rows.Add(new(metric == 0 ? "revenue_from_operations" : "profit_after_tax",
                 new DateOnly(2026 - year, 3, 31), profile.Basis, "yearly", value, "INR", "crore",
                 "RHP", sourceUrl, profile.TablePage, at));
@@ -123,10 +123,32 @@ public static class ReviewedRhpFinancialParser
     private sealed record Anchor(Box Box, string Text);
     private sealed record PageSpec(int Number, double Width, double Height, Anchor[] Anchors);
     private sealed record Profile(string Hash, string Url, int PageCount, int TablePage, string Basis,
-        Column[] Columns, Row[] Rows, PageSpec[] Pages);
+        Column[] Columns, Row[] Rows, PageSpec[] Pages, decimal CroreDivisor = 10m);
 
     private static readonly Profile[] Profiles =
     [
+        new("bb3ba8ffb64fd0e9232b48a6cca76267510e496482cf07714f8ba675e3f2caa5", "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796715017672_1434.pdf", 432, 259, "standalone",
+            [new(368, 428), new(429, 490), new(491, 552)], [new(717, 725), new(349, 357)], [
+            new(1, 595.32, 841.92, [
+                new(new(450, 560, 795, 815), "Red Herring Prospectus December 07, 2026"),
+                new(new(215, 400, 675, 686), "GOVINDAH NUTRITION LIMITED")
+            ]),
+            new(225, 595.32, 841.92, [
+                new(new(70, 400, 115, 125), "SUBSIDIARY OF OUR COMPANY"),
+                new(new(70, 555, 92, 102), "As on the date of this Red Herring Prospectus, our Company does not have any subsidiary company.")
+            ]),
+            new(259, 595.32, 841.92, [
+                new(new(160, 500, 776, 786), "ANNEXURE - II: RESTATED STATEMENT OF PROFIT AND LOSS"),
+                new(new(485, 552, 766, 774), "(Rs. in Lakhs)"),
+                new(new(300, 368, 733, 742), "30-06-2026"),
+                new(new(368, 428, 733, 742), "31-03-2026"),
+                new(new(429, 490, 733, 742), "31-03-2025"),
+                new(new(491, 552, 733, 742), "31-03-2024"),
+                new(new(75, 255, 717, 725), "1 Revenue From Operations"),
+                new(new(75, 255, 349, 357), "10 Profit/(Loss) for the Year (8-9)"),
+                new(new(213, 405, 245, 256), "For, Govindah Nutrition Limited")
+            ])
+        ], CroreDivisor: 100m),
         new("44cac0e37ba89e0c748e8bb20d9a768542d670cb401a8301a891b630a5c6117f", "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796617177892.pdf", 581, 363, "consolidated",
             [new(400, 449), new(450, 497), new(498, 545)], [new(687, 692), new(562, 568)], [
             new(1, 595.32, 842.04, [

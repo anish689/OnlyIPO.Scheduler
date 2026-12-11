@@ -366,6 +366,19 @@ public sealed class FinancialTests
     }
 
     [Fact]
+    public async Task Reviewed_issuer_rejects_changed_source_and_never_prefers_unreviewed_provider_values()
+    {
+        var mapping = ReviewedRhpSources.FindIssuer("atomberg-technologies-limited-ipo")!;
+        var api = new Handler(_ => throw new Exception("Reviewed facts must not use this provider table"));
+        var pdf = new Handler(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(TestPdf()) });
+        await Assert.ThrowsAsync<InvalidDataException>(() => Service(api, pdf).FetchAsync("INE002A01018", mapping.SourceUrl + "?changed", default, mapping.Slug));
+        Assert.Equal(0, api.Calls); Assert.Equal(0, pdf.Calls);
+        // A changed PDF still fails checksum validation, even when provider financials are available.
+        await Assert.ThrowsAsync<InvalidDataException>(() => Service(api, pdf).FetchAsync("INE002A01018", mapping.SourceUrl, default, mapping.Slug));
+        Assert.Equal(0, api.Calls); Assert.Equal(1, pdf.Calls);
+    }
+
+    [Fact]
     public async Task Reviewed_target_redirect_is_failure_without_following_location()
     {
         var pdf = new Handler(_ => new(HttpStatusCode.Redirect) { Headers = { Location = new Uri("https://private.invalid/redirect") } });
