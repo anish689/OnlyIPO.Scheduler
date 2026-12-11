@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using IPOOnly.Scheduler.Financials;
@@ -170,6 +171,132 @@ public sealed class FinancialTransferTests
         Assert.Equal(16L * 1024 * 1024, Assert.Single(log.Diagnostics).Fields["BufferedBytes"]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Reviewed_partial_PDF_resumes_once_and_verifies_complete_checksum(bool strongTag)
+    {
+        var bytes = Pdf(); var log = new Capture();
+        var handler = new Handler(attempt => attempt == 1 ? PartialPdf(bytes, strongTag)
+            : RemainingPdf(bytes, strongTag), request =>
+        {
+            if (request.Headers.Range is null) return;
+            Assert.Equal("bytes=37-" + (bytes.Length - 1), request.Headers.Range.ToString());
+            Assert.Equal(strongTag ? "\"fixture-v1\"" : "Thu, 10 Dec 2026 00:00:00 GMT", request.Headers.IfRange!.ToString());
+        });
+        var result = await Service(handler, log, bytes).FetchAsync(null, Source, default);
+        Assert.Equal(FinancialCoverageStatus.Populated, result.Status);
+        Assert.Equal(4, result.Rows.Count); Assert.Equal(2, handler.DocumentRequests);
+        Assert.Contains(log.Entries, entry => entry.Message.Contains("resuming once from byte 37"));
+        AssertSafe(log);
+    }
+
+    [Theory]
+    [InlineData("ignored")]
+    [InlineData("wrong-start")]
+    [InlineData("wrong-total")]
+    [InlineData("wrong-length")]
+    [InlineData("changed-date")]
+    [InlineData("changed-etag")]
+    [InlineData("encoded")]
+    [InlineData("wrong-type")]
+    [InlineData("bad-checksum")]
+    public async Task Resume_rejects_changed_or_malformed_content_without_third_request(string fault)
+    {
+        var bytes = Pdf(); var log = new Capture(); var strong = fault == "changed-etag";
+        var handler = new Handler(attempt =>
+        {
+            if (attempt == 1) return PartialPdf(bytes, strong);
+            var response = RemainingPdf(bytes, strong);
+            switch (fault)
+            {
+                case "ignored": response.StatusCode = HttpStatusCode.OK; break;
+                case "wrong-start": response.Content.Headers.ContentRange = new(38, bytes.Length - 1, bytes.Length); break;
+                case "wrong-total": response.Content.Headers.ContentRange = new(37, bytes.Length - 1, bytes.Length + 1); break;
+                case "wrong-length": response.Content.Headers.ContentLength--; break;
+                case "changed-date": response.Content.Headers.LastModified = DateTimeOffset.UnixEpoch; break;
+                case "changed-etag": response.Headers.ETag = new("\"fixture-v2\""); break;
+                case "encoded": response.Content.Headers.ContentEncoding.Add("gzip"); break;
+                case "wrong-type": response.Content.Headers.ContentType = new("text/html"); break;
+                case "bad-checksum":
+                    var changed = bytes.ToArray(); changed[^1] ^= 1;
+                    response = RemainingPdf(changed, false); break;
+            }
+            return response;
+        });
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => Service(handler, log, bytes).FetchAsync(null, Source, default));
+        Assert.Contains(fault == "bad-checksum" ? "checksum mismatch" : "range response", error.Message);
+        Assert.Equal(2, handler.DocumentRequests); AssertSafe(log);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task Resume_denial_stops_immediately(HttpStatusCode status)
+    {
+        var bytes = Pdf(); var log = new Capture();
+        var handler = new Handler(attempt => attempt == 1 ? PartialPdf(bytes, false) : new(status));
+        var error = await Assert.ThrowsAsync<FinancialSourceException>(() => Service(handler, log, bytes).FetchAsync(null, Source, default));
+        Assert.Equal(status, error.StatusCode); Assert.Equal(2, handler.DocumentRequests); AssertSafe(log);
+    }
+
+    [Fact]
+    public async Task A_second_interruption_does_not_resume_again()
+    {
+        var bytes = Pdf(); var log = new Capture();
+        var handler = new Handler(attempt =>
+        {
+            if (attempt == 1) return PartialPdf(bytes, false);
+            var response = RemainingPdf(bytes, false);
+            var headers = response.Content.Headers.ToArray();
+            response.Content = new StreamContent(new PlainInterruptedPdf(bytes[37..74]));
+            foreach (var header in headers) response.Content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            response.Content.Headers.ContentLength = bytes.Length - 37;
+            return response;
+        });
+        await Assert.ThrowsAsync<IOException>(() => Service(handler, log, bytes).FetchAsync(null, Source, default));
+        Assert.Equal(2, handler.DocumentRequests); Assert.Equal(2, log.Diagnostics.Count); AssertSafe(log);
+    }
+
+    [Fact]
+    public async Task Cancellation_during_resume_delay_prevents_second_request()
+    {
+        using var stop = new CancellationTokenSource(); var bytes = Pdf();
+        var log = new Capture { OnMessage = message => { if (message.Contains("resuming once")) stop.Cancel(); } };
+        var handler = new Handler(_ => PartialPdf(bytes, false));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Service(handler, log, bytes).FetchAsync(null, Source, stop.Token));
+        Assert.Equal(1, handler.DocumentRequests); AssertSafe(log);
+    }
+
+    private static HttpResponseMessage PartialPdf(byte[] bytes, bool strongTag)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = Content(new PlainInterruptedPdf(bytes[..37]), bytes.Length) };
+        response.Headers.AcceptRanges.Add("bytes");
+        PdfHeaders(response, strongTag); return response;
+    }
+    private static HttpResponseMessage RemainingPdf(byte[] bytes, bool strongTag)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(bytes[37..]) };
+        response.Content.Headers.ContentRange = new ContentRangeHeaderValue(37, bytes.Length - 1, bytes.Length);
+        PdfHeaders(response, strongTag); return response;
+    }
+    private static void PdfHeaders(HttpResponseMessage response, bool strongTag)
+    {
+        response.Content.Headers.ContentType = new("application/pdf");
+        response.Content.Headers.LastModified = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero);
+        if (strongTag) response.Headers.ETag = new("\"fixture-v1\"");
+    }
+    private sealed class PlainInterruptedPdf(byte[] prefix) : MemoryStream(prefix)
+    {
+        public override bool CanSeek => false;
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token = default)
+        {
+            if (Position == Length) throw new IOException(Private);
+            return base.ReadAsync(buffer, token);
+        }
+    }
+
     private static IOException Failure(bool reset) => reset
         ? new IOException(Private, new SocketException((int)SocketError.ConnectionReset))
         : new HttpIOException(HttpRequestError.ResponseEnded, Private);
@@ -189,13 +316,14 @@ public sealed class FinancialTransferTests
     }
     private static void AssertSafe(Capture log) => Assert.All(log.Entries, item =>
     { Assert.Null(item.Exception); Assert.DoesNotContain("private-token", item.Message); Assert.DoesNotContain("private.invalid", item.Message); });
-    private sealed class Handler(Func<int, HttpResponseMessage> respond) : HttpMessageHandler
+    private sealed class Handler(Func<int, HttpResponseMessage> respond, Action<HttpRequestMessage>? inspect = null) : HttpMessageHandler
     {
         public int DocumentRequests { get; private set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             if (request.RequestUri!.AbsoluteUri == Source) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
             Assert.Equal(Target, request.RequestUri.AbsoluteUri);
+            inspect?.Invoke(request);
             return Task.FromResult(respond(++DocumentRequests));
         }
     }

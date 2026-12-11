@@ -68,7 +68,7 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
         var response = alternate ?? primary;
         if (!response.IsSuccessStatusCode) throw new FinancialSourceException("RHP", response.StatusCode);
         var sourceUrl = reviewed?.Url ?? (alternate is null ? rhpUrl! : replacementUrl!);
-        using var buffer = await DownloadAsync(response, sourceUrl, token);
+        using var buffer = await DownloadAsync(response, sourceUrl, expectedHash is not null, token);
         string? actualHash = null;
         if (expectedHash is not null)
         {
@@ -116,68 +116,86 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
             : new([], FinancialCoverageStatus.UnsupportedTables);
     }
 
-    private async Task<MemoryStream> DownloadAsync(HttpResponseMessage initial, string url, CancellationToken token)
+    private async Task<MemoryStream> DownloadAsync(HttpResponseMessage initial, string url, bool checksumReviewed, CancellationToken token)
     {
         const int maxBytes = 30 * 1024 * 1024;
         var elapsed = Stopwatch.StartNew();
         long transferredBytes = 0;
-        for (var attempt = 0; ; attempt++)
+        var buffer = new MemoryStream();
+        FinancialRangeResume? resume = null;
+        try
         {
-            using var retry = attempt == 0 ? null
-                : await documents.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token);
-            var response = retry ?? initial;
-            if (!response.IsSuccessStatusCode) throw new FinancialSourceException("RHP", response.StatusCode);
-            if (response.Content.Headers.ContentLength > maxBytes) throw new InvalidDataException("RHP exceeds size limit.");
-            var buffer = new MemoryStream();
-            Exception? readFailure = null;
-            var stage = "OpenBody";
-            try
+            for (var attempt = 0; ; attempt++)
             {
-                await using var stream = await response.Content.ReadAsStreamAsync(token);
-                var chunk = new byte[16384];
-                while (true)
+                using var request = attempt == 0 ? null : new HttpRequestMessage(HttpMethod.Get, url);
+                if (resume is not null) resume.Apply(request!);
+                using var retry = request is null ? null
+                    : await documents.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
+                var response = retry ?? initial;
+                if (!response.IsSuccessStatusCode) throw new FinancialSourceException("RHP", response.StatusCode);
+                if (resume is not null) resume.Validate(response);
+                else if (response.StatusCode != HttpStatusCode.OK) throw new InvalidDataException("Unexpected RHP response status.");
+                if (response.Content.Headers.ContentLength > maxBytes) throw new InvalidDataException("RHP exceeds size limit.");
+                var startingBytes = buffer.Length;
+                Exception? readFailure = null;
+                var stage = "OpenBody";
+                try
                 {
-                    int count;
-                    try { count = await stream.ReadAsync(chunk, token); }
-                    catch (Exception error) when (error is IOException or OperationCanceledException)
+                    await using var stream = await response.Content.ReadAsStreamAsync(token);
+                    var chunk = new byte[16384];
+                    while (true)
                     {
-                        // Record the original read failure even if subsequent stream disposal fails.
-                        readFailure = error;
-                        LogTransferFailure(error, "ReadBody", attempt + 1, buffer.Length,
-                            response.Content.Headers.ContentLength, elapsed.ElapsedMilliseconds, token);
-                        throw;
+                        int count;
+                        try { count = await stream.ReadAsync(chunk, token); }
+                        catch (Exception error) when (error is IOException or OperationCanceledException)
+                        {
+                            // Preserve the original failure if disposing the stream also fails.
+                            readFailure = error;
+                            LogTransferFailure(error, "ReadBody", attempt + 1, buffer.Length,
+                                response.Content.Headers.ContentLength, elapsed.ElapsedMilliseconds, token);
+                            throw;
+                        }
+                        if (count == 0) break;
+                        stage = "CopyBody";
+                        if (buffer.Length + count > maxBytes || transferredBytes + count > maxBytes)
+                            throw new InvalidDataException("RHP exceeds transfer size limit.");
+                        buffer.Write(chunk, 0, count);
+                        transferredBytes += count;
                     }
-                    if (count == 0) break;
-                    stage = "CopyBody";
-                    if (buffer.Length + count > maxBytes || transferredBytes + count > maxBytes)
-                        throw new InvalidDataException("RHP exceeds transfer size limit.");
-                    buffer.Write(chunk, 0, count);
-                    transferredBytes += count;
+                    stage = "DisposeBody";
+                    if (response.Content.Headers.ContentLength is { } expectedLength && expectedLength != buffer.Length - startingBytes)
+                        throw new FinancialDocumentException(FinancialDocumentFailure.IncompleteDownload,
+                            buffer.GetBuffer().AsSpan(0, (int)buffer.Length), response.Content.Headers.ContentType?.MediaType);
+                    return buffer;
                 }
-                stage = "DisposeBody";
-                if (response.Content.Headers.ContentLength is { } expectedLength && expectedLength != buffer.Length)
-                    throw new FinancialDocumentException(FinancialDocumentFailure.IncompleteDownload,
-                        buffer.GetBuffer().AsSpan(0, (int)buffer.Length), response.Content.Headers.ContentType?.MediaType);
-                return buffer;
+                catch (Exception error) when (error is IOException or OperationCanceledException)
+                {
+                    var failedDuringRead = ReferenceEquals(readFailure, error);
+                    if (!failedDuringRead)
+                        LogTransferFailure(error, readFailure is null ? stage : "DisposeBody", attempt + 1, buffer.Length,
+                            response.Content.Headers.ContentLength, elapsed.ElapsedMilliseconds, token);
+                    token.ThrowIfCancellationRequested();
+                    if (!failedDuringRead || attempt != 0) throw;
+                    resume = FinancialRangeResume.TryCreate(response, buffer, error, checksumReviewed, token);
+                    if (resume is null)
+                    {
+                        if (!FinancialTransferPolicy.CanRetry(FinancialTransferPolicy.Classify(error, token))) throw;
+                        buffer.SetLength(0);
+                        buffer.Position = 0;
+                    }
+                    response.Dispose();
+                    if (resume is null)
+                        logger.LogWarning("RHP body read interrupted; retrying once within the original download deadline and byte budget.");
+                    else
+                        logger.LogWarning("RHP body read interrupted; resuming once from byte {Offset} within the original deadline and byte budget; full checksum required.", buffer.Length);
+                    await Task.Delay(TimeSpan.FromSeconds(2), token);
+                }
             }
-            catch (Exception error) when (error is IOException or OperationCanceledException)
-            {
-                var failedDuringRead = ReferenceEquals(readFailure, error);
-                if (!failedDuringRead)
-                    LogTransferFailure(error, readFailure is null ? stage : "DisposeBody", attempt + 1, buffer.Length,
-                        response.Content.Headers.ContentLength, elapsed.ElapsedMilliseconds, token);
-                buffer.Dispose();
-                token.ThrowIfCancellationRequested();
-                if (!failedDuringRead || attempt != 0 || !FinancialTransferPolicy.CanRetry(FinancialTransferPolicy.Classify(error, token))) throw;
-                response.Dispose();
-                logger.LogWarning("RHP body read interrupted; retrying once within the original download deadline and byte budget.");
-                await Task.Delay(TimeSpan.FromSeconds(2), token);
-            }
-            catch
-            {
-                buffer.Dispose();
-                throw;
-            }
+        }
+        catch
+        {
+            buffer.Dispose();
+            throw;
         }
     }
 
