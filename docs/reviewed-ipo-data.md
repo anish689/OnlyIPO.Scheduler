@@ -21,7 +21,7 @@ Govindah Nutrition is a separately attributed public-source supplement until the
 Production refresh now checks out the immutable `PRODUCTION_SCHEDULER_REVISION` repository variable. Until explicitly promoted, its default is accepted revision `de41d2e48e35ca50b8221363a058c6f52bd63030`. Staging follows the merged commit. This separates a staging merge from production data writes; schedules, concurrency, environment secrets and six-partition scope are unchanged.
 
 1. Require exact-head CI, local database repeat-write tests and self-review. Verify a recent encrypted production backup before data-changing promotion.
-2. Merge to main; record the merge SHA. Run staging catalogue partitions and `financials-audited-sources` (three fixed issuers, manual and serial, no retries).
+2. Merge to main; record the merge SHA. Run staging catalogue partitions and `financials-audited-sources` (four fixed issuers, manual and serial; stops on the first failed issuer). The reviewed-document transport policy is described in [the parser guide](reviewed-rhp-parser.md).
 3. Read staging public catalogue, affected detail/allotment values and saved financial values. Repeat the affected refresh to prove persistence; retain run IDs and comparison evidence.
 4. Set `PRODUCTION_SCHEDULER_REVISION` to that exact staged SHA, then run the corresponding production partitions and financial acceptance. Verify public results and storage evidence independently. Never copy staging credentials or database contents to production.
 5. Record partial failures and freshness gaps; manual success does not close natural-schedule, hosting or historical incident gates.
