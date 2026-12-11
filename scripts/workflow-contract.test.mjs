@@ -56,7 +56,7 @@ test('bounded acceptance keeps environment credentials, existing production guar
 
 for (const [name, selector] of [['production-refresh', 'matrix.status'], ['staging-refresh', 'matrix.status']]) {
   test(`${name} bounds listed refresh at 20 minutes without changing other task budgets`, () => {
-    const expected = `    timeout-minutes: \${{ ${selector} == 'financials' && 50 || ${selector} == 'tracking' && 30 || ${selector} == 'listed' && 20 || 10 }}`;
+    const expected = `    timeout-minutes: \${{ ${selector} == 'financials' && 50 || ${selector} == 'financials-audited-sources' && 15 || ${selector} == 'tracking' && 30 || ${selector} == 'listed' && 20 || 10 }}`;
     // This is an exact workflow-source contract, not a general YAML parser.
     assert.ok(workflow(name).split('\n').includes(expected));
   });
@@ -147,7 +147,7 @@ test('audited-source acceptance is manual, fixed, serial and stops at the first 
   const trace = join(directory, 'calls');
   writeFileSync(join(directory, 'dotnet'), '#!/usr/bin/env bash\ntest "${Financials__RequireReviewedCoverage:-}" = true || exit 91\nprintf "%s|%s\\n" "$Financials__Slug" "$*" >> "$TEST_TRACE"\nif [ "$Financials__Slug" = "${TEST_FAIL_SLUG:-}" ]; then exit 7; fi\n', { mode: 0o700 });
   writeFileSync(join(directory, 'sleep'), '#!/usr/bin/env bash\nprintf "sleep|%s\\n" "$*" >> "$TEST_TRACE"\n', { mode: 0o700 });
-  const slugs = ['atomberg-technologies-limited-ipo', 'social-worth-technologies-limited-ipo', 'oyo-ipo'];
+  const slugs = ['atomberg-technologies-limited-ipo', 'social-worth-technologies-limited-ipo', 'oyo-ipo', 'govindah-nutrition-limited-ipo'];
   const invoke = (overrides = {}, args = []) => {
     rmSync(trace, { force: true });
     const result = spawnSync('bash', [new URL('./financials-audited-sources.sh', import.meta.url).pathname, ...args], {

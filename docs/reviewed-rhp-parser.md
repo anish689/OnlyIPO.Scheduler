@@ -100,3 +100,19 @@ Issue #109 adds exact adapters for Atomberg Technologies, Social Worth Technolog
 All three are explicitly consolidated, yearly, INR millions converted to crore by division by 10. Six-month/quarter columns are excluded. Total restated profit is used, not comprehensive income or owner-only profit. The geometry fixture contains only bounded factual anchors, headings and selected rows. Oravel's cover has two off-page glyphs; its adapter validates issuer identity and basis on the financial statement, plus the full-document hash and page count, without weakening the page-geometry validator.
 
 The separate oracle was checked against the official table images. A local full-PDF smoke opened all three cached documents through the public parser and matched all 18 observations. Strict `financials-audited-sources` acceptance forces these three source/coverage checks and stops on the first failure. Hosted downloads, persisted values, ordinary future refresh and natural schedule reliability remain separate checks and must be recorded in release evidence. Existing financial data is retained on a failed or unknown document; no failure is relabelled as empty success.
+
+## Govindah and reviewed-source precedence — 11 December 2026
+
+The repeated staging catalogue refresh passed on 10 December. Its later full refresh populated all three repaired sources (Atomberg, Oravel and Social Worth), but the newly arrived provider record for Govindah failed with `MissingPdfHeader`: its RHP link is the SEBI filing page, not PDF bytes. The earlier two Atomberg transfers interrupted at 7,129,695 and 8,411,375 bytes remain recorded failures; later successful retrieval does not establish continuous source availability. Sanitized exception-category diagnostics were added in PR111 without changing retry eligibility.
+
+Govindah's exact provider filing `https://www.sebi.gov.in/filings/public-issues/dec-2026/govindah-nutrition-limited_106135.html` embeds the official 432-page PDF `https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796715017672_1434.pdf`. SHA-256: `bb3ba8ffb64fd0e9232b48a6cca76267510e496482cf07714f8ba675e3f2caa5`. Physical page 259 is the restated P&L; page 225 explicitly states there is no subsidiary. The table is standalone and uses **INR lakhs**, converted to crore by division by **100**, unlike the other profiles' millions divided by 10. The unit, annual dates, issuer and profit label are exact anchors; the June interim column is excluded.
+
+| Year ended | Revenue from operations, crore | Profit after tax, crore |
+| --- | --- | --- |
+| 31 March 2026 | 224.6187 | 12.2231 |
+| 31 March 2025 | 176.6144 | 8.0064 |
+| 31 March 2024 | 139.1483 | 3.2693 |
+
+Reviewed issuers now require their exact reviewed filing identity before any financial request. Their reviewed PDF takes precedence even if an ISIN and provider table become available later. A changed filing requires a new source review; it cannot silently replace reviewed annual facts. Unreviewed issuers retain their existing provider/fallback flow. Checksum failure, interrupted transfer and unknown documents retain the stored financial snapshot.
+
+The existing manual `financials-audited-sources` task now checks four fixed issuers serially, stopping on the first failure, with a 15-minute job ceiling to cover four existing three-minute document budgets plus setup. There are no new scheduled jobs or broader retry rules. Each strict acceptance saves and reads back all six rows, comparing values, periods, units, basis and source/page metadata. Local validation: 341 .NET tests (including isolated PostgreSQL), 63 workflow checks, and full-PDF comparisons of all 24 values passed. Hosted acceptance is a separate gate.

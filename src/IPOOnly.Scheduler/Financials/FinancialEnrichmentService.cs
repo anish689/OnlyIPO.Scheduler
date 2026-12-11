@@ -36,11 +36,14 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
 
     public async Task<FinancialFetchResult> FetchAsync(string? isin, string? rhpUrl, CancellationToken token, string? sourceId = null)
     {
+        if (ReviewedRhpSources.FindIssuer(sourceId) is { } issuer)
+            ReviewedRhpSources.RequireSource(issuer.Slug, sourceId, rhpUrl);
         var reviewed = ReviewedRhpSources.Find(rhpUrl);
         if (reviewed is not null && !string.Equals(sourceId, reviewed.Slug, StringComparison.Ordinal))
             throw new InvalidDataException("Reviewed RHP issuer identity mismatch.");
         // Authentication/network/schema failures throw; only confirmed empty coverage invokes fallback.
-        var rows = string.IsNullOrWhiteSpace(isin) ? [] : await upstox.FetchAsync(isin, token);
+        // Reviewed annual facts cannot be replaced by a newly available, unreviewed provider table.
+        var rows = reviewed is not null || string.IsNullOrWhiteSpace(isin) ? [] : await upstox.FetchAsync(isin, token);
         if (FinancialValidation.Usable(rows)) return new(rows, FinancialCoverageStatus.Populated);
         if (!AllowedRhp(rhpUrl)) return new([], FinancialCoverageStatus.Unavailable);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);

@@ -8,6 +8,9 @@ internal static class ReviewedRhpSources
 {
     private static readonly ReviewedRhpSource[] Sources =
     [
+        new("govindah-nutrition-limited-ipo", "https://www.sebi.gov.in/filings/public-issues/dec-2026/govindah-nutrition-limited_106135.html",
+            "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796715017672_1434.pdf",
+            "bb3ba8ffb64fd0e9232b48a6cca76267510e496482cf07714f8ba675e3f2caa5", "standalone", 259),
         new("atomberg-technologies-limited-ipo", "https://www.sebi.gov.in/filings/public-issues/dec-2026/atomberg-technologies-limited-rhp_91873.html",
             "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796617177892.pdf",
             "44cac0e37ba89e0c748e8bb20d9a768542d670cb401a8301a891b630a5c6117f", "consolidated", 363),

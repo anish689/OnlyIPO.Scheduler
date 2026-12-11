@@ -58,7 +58,7 @@ jobs:
     environment: staging
     runs-on: ubuntu-latest
     # The full listed catalogue is larger than the active IPO partitions.
-    timeout-minutes: ${{ matrix.status == 'financials' && 50 || matrix.status == 'tracking' && 30 || matrix.status == 'listed' && 20 || 10 }}
+    timeout-minutes: ${{ matrix.status == 'financials' && 50 || matrix.status == 'financials-audited-sources' && 15 || matrix.status == 'tracking' && 30 || matrix.status == 'listed' && 20 || 10 }}
     strategy:
       fail-fast: false
       max-parallel: 1
