@@ -69,6 +69,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Restore reviewed public PDFs
+        if: matrix.status == 'financials' || matrix.status == 'financials-audited-sources'
+        id: reviewed-pdfs
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+              ${{ runner.temp }}/reviewed-public-pdfs/44cac0e37ba89e0c748e8bb20d9a768542d670cb401a8301a891b630a5c6117f.pdf
+              ${{ runner.temp }}/reviewed-public-pdfs/5948bb3a8bcc99a980f40fb7165b1d4cedc40886659e5e31c76679a49b5046fb.pdf
+              ${{ runner.temp }}/reviewed-public-pdfs/1fd93de600c97b3e1431175939cd7f3e43b66bd7d87fc69c43002a640bda0131.pdf
+              ${{ runner.temp }}/reviewed-public-pdfs/bb3ba8ffb64fd0e9232b48a6cca76267510e496482cf07714f8ba675e3f2caa5.pdf
+          key: reviewed-rhp-v1-${{ hashFiles('src/IPOOnly.Scheduler/Financials/ReviewedRhpSources.cs') }}
       - name: Publish one-shot worker
         run: dotnet publish src/IPOOnly.Scheduler/IPOOnly.Scheduler.csproj -c Release -o out
       - name: Prepare verified Supabase CA
@@ -88,6 +99,7 @@ jobs:
           ConnectionStrings__IPOOnlyDatabase: ${{ secrets.STAGING_DATABASE_CONNECTION }}
           Upstox__AnalyticsToken: ${{ secrets.STAGING_UPSTOX_TOKEN }}
           DocumentEnrichment__Enabled: 'false'
+          Financials__ReviewedPdfCacheDirectory: ${{ runner.temp }}/reviewed-public-pdfs
           Financials__Enabled: ${{ (matrix.status == 'financials' || matrix.status == 'financials-audited-sources' || matrix.status == 'financials-three-sources') && 'true' || 'false' }}
           Financials__SkipFresh: 'true'
           # Staging ingestion role intentionally has no access to user watchlists.
@@ -111,3 +123,13 @@ jobs:
             financials-three-sources) bash ../scripts/financials-three-sources.sh ;;
             *) echo 'Unsupported task'; exit 1 ;;
           esac
+      - name: Save accepted public PDFs
+        if: success() && matrix.status == 'financials-audited-sources' && steps.reviewed-pdfs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+              ${{ runner.temp }}/reviewed-public-pdfs/44cac0e37ba89e0c748e8bb20d9a768542d670cb401a8301a891b630a5c6117f.pdf
+              ${{ runner.temp }}/reviewed-public-pdfs/5948bb3a8bcc99a980f40fb7165b1d4cedc40886659e5e31c76679a49b5046fb.pdf
+              ${{ runner.temp }}/reviewed-public-pdfs/1fd93de600c97b3e1431175939cd7f3e43b66bd7d87fc69c43002a640bda0131.pdf
+              ${{ runner.temp }}/reviewed-public-pdfs/bb3ba8ffb64fd0e9232b48a6cca76267510e496482cf07714f8ba675e3f2caa5.pdf
+          key: ${{ steps.reviewed-pdfs.outputs.cache-primary-key }}

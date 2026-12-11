@@ -179,3 +179,25 @@ if [ "$Financials__Slug" = "\${TEST_FAIL_SLUG:-}" ]; then exit 7; fi
     assert.equal(blocked.status, 1); assert.deepEqual(blocked.calls, []);
   }
 });
+
+for (const environment of ['staging', 'production']) {
+  test(`${environment}: reviewed PDF cache is bounded, public-only and saved after manual acceptance`, () => {
+    const source = workflow(`${environment}-refresh`);
+    const restore = source.split('      - name: Restore reviewed public PDFs\n')[1].split('      - name: Publish')[0];
+    const save = source.split('      - name: Save accepted public PDFs\n')[1];
+    assert.ok(restore.includes("if: matrix.status == 'financials' || matrix.status == 'financials-audited-sources'"));
+    assert.ok(save.includes("if: success() && matrix.status == 'financials-audited-sources' && steps.reviewed-pdfs.outputs.cache-hit != 'true'"));
+    assert.ok(restore.includes('actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830'));
+    assert.ok(save.includes('actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830'));
+    const paths = block => [...block.matchAll(/\$\{\{ runner.temp \}\}\/reviewed-public-pdfs\/([0-9a-f]{64})\.pdf/g)].map(x => x[1]);
+    assert.equal(paths(restore).length, 4);
+    assert.equal(new Set(paths(restore)).size, 4);
+    assert.deepEqual(paths(save), paths(restore));
+    const reviewedSources = readFileSync(new URL('../src/IPOOnly.Scheduler/Financials/ReviewedRhpSources.cs', import.meta.url), 'utf8');
+    for (const hash of paths(save)) assert.ok(reviewedSources.includes(hash));
+    assert.ok(restore.includes("hashFiles('src/IPOOnly.Scheduler/Financials/ReviewedRhpSources.cs')"));
+    assert.ok(save.includes('steps.reviewed-pdfs.outputs.cache-primary-key'));
+    assert.doesNotMatch(restore + save, /restore-keys|continue-on-error|secrets\.|\.age|\.env|\.dump|\.zip|actions: write/);
+    assert.ok(source.includes('Financials__ReviewedPdfCacheDirectory: ${{ runner.temp }}/reviewed-public-pdfs'));
+  });
+}
