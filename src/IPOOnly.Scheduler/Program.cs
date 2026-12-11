@@ -24,6 +24,17 @@ Environment.ExitCode = await JobDiagnostics.RunAsync(JobDiagnostics.JobName(args
 
 static async Task RunSchedulerAsync(string[] args)
 {
+if (args.Contains(IPOOnly.Scheduler.DataQuality.ReviewedDataReadback.Mode))
+{
+    IPOOnly.Scheduler.DataQuality.ReviewedDataReadback.ValidateInvocation(args,
+        Environment.GetEnvironmentVariable("GITHUB_EVENT_NAME"), Environment.GetEnvironmentVariable("GITHUB_REF"));
+    using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+    await IPOOnly.Scheduler.DataQuality.ReviewedDataReadback.RunAsync(
+        Environment.GetEnvironmentVariable("ConnectionStrings__IPOOnlyDatabase"),
+        Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"), Console.WriteLine, deadline.Token);
+    return;
+}
+
 // Isolated read-only diagnostic: no host, provider options/clients or workers.
 if (args.Contains(IPOOnly.Scheduler.Financials.FinancialSourceMetadata.Mode))
 {
