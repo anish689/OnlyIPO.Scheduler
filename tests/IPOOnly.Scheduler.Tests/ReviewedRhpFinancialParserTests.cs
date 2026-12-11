@@ -81,7 +81,7 @@ public sealed class ReviewedRhpFinancialParserTests
     public void Known_hash_rejects_every_nonexact_url_page_count_and_geometry(string name)
     {
         var f = Load(name);
-        foreach (var url in new[] { f.SourceUrl + "?token=private-token", f.SourceUrl.Replace("https:", "http:"), f.SourceUrl.ToUpperInvariant(), "https://www.nuvama.com/wp-content/uploads/2026/11/TravelStack-RHP-27.11.2026.pdf", Load(name == "tmc" ? "integris" : "tmc").SourceUrl })
+        foreach (var url in new[] { f.SourceUrl + "?token=private-token", f.SourceUrl.Replace("https:", "http:"), f.SourceUrl.ToUpperInvariant(), "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796715017672_1434.pdf", "https://www.nuvama.com/wp-content/uploads/2026/11/TravelStack-RHP-27.11.2026.pdf", Load(name == "tmc" ? "integris" : "tmc").SourceUrl })
             Rejected(f, url);
         Rejected(f with { PageCount = f.PageCount - 1 });
         Rejected(f with { Pages = f.Pages.Select(p => p with { Width = p.Width + 1 }).ToArray() });
