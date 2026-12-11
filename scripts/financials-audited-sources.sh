@@ -12,3 +12,6 @@ for slug in atomberg-technologies-limited-ipo social-worth-technologies-limited-
   first=false
   Financials__Slug="$slug" Financials__RequireReviewedCoverage=true dotnet IPOOnly.Scheduler.dll --financials-once
 done
+
+# Fixed ledger only; read-only transaction, no provider requests or account data.
+dotnet IPOOnly.Scheduler.dll --verify-reviewed-data

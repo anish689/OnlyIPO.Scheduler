@@ -15,7 +15,7 @@ internal static class ReviewedRhpSources
             "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796617177892.pdf",
             "44cac0e37ba89e0c748e8bb20d9a768542d670cb401a8301a891b630a5c6117f", "consolidated", 363),
         new("social-worth-technologies-limited-ipo", "https://www.sebi.gov.in/filings/public-issues/dec-2026/social-worth-technologies-limited-rhp_106126.html",
-            "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796704805689.pdf",
+            "https://www.jmfl.com/Common/getFile/6234",
             "5948bb3a8bcc99a980f40fb7165b1d4cedc40886659e5e31c76679a49b5046fb", "consolidated", 318),
         new("oyo-ipo", "https://www.sebi.gov.in/filings/public-issues/dec-2026/oravel-stays-limited-rhp_106105.html",
             "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796628228140.PDF",

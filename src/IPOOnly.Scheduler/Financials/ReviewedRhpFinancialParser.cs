@@ -167,7 +167,7 @@ public static class ReviewedRhpFinancialParser
                 new(new(498, 545, 707, 722), "For the year ended March 31, 2024")
             ])
         ]),
-        new("5948bb3a8bcc99a980f40fb7165b1d4cedc40886659e5e31c76679a49b5046fb", "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796704805689.pdf", 540, 318, "consolidated",
+        new("5948bb3a8bcc99a980f40fb7165b1d4cedc40886659e5e31c76679a49b5046fb", "https://www.jmfl.com/Common/getFile/6234", 540, 318, "consolidated",
             [new(394, 443), new(444, 492), new(493, 542)], [new(653, 660), new(491, 498)], [
             new(1, 595.32, 841.92, [
                 new(new(450, 560, 814, 821), "RED HERRING PROSPECTUS"),

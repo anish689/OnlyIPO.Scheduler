@@ -145,7 +145,16 @@ test('audited-source acceptance is manual, fixed, serial and stops at the first 
   const directory = mkdtempSync(join(tmpdir(), 'onlyipo-three-sources-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const trace = join(directory, 'calls');
-  writeFileSync(join(directory, 'dotnet'), '#!/usr/bin/env bash\ntest "${Financials__RequireReviewedCoverage:-}" = true || exit 91\nprintf "%s|%s\\n" "$Financials__Slug" "$*" >> "$TEST_TRACE"\nif [ "$Financials__Slug" = "${TEST_FAIL_SLUG:-}" ]; then exit 7; fi\n', { mode: 0o700 });
+  writeFileSync(join(directory, 'dotnet'), `#!/usr/bin/env bash
+if [ "$*" = 'IPOOnly.Scheduler.dll --verify-reviewed-data' ]; then
+  test -z "\${Financials__Slug:-}" || exit 92
+  printf 'readback|%s\\n' "$*" >> "$TEST_TRACE"
+  exit "\${TEST_READBACK_EXIT:-0}"
+fi
+test "\${Financials__RequireReviewedCoverage:-}" = true || exit 91
+printf "%s|%s\\n" "$Financials__Slug" "$*" >> "$TEST_TRACE"
+if [ "$Financials__Slug" = "\${TEST_FAIL_SLUG:-}" ]; then exit 7; fi
+`, { mode: 0o700 });
   writeFileSync(join(directory, 'sleep'), '#!/usr/bin/env bash\nprintf "sleep|%s\\n" "$*" >> "$TEST_TRACE"\n', { mode: 0o700 });
   const slugs = ['atomberg-technologies-limited-ipo', 'social-worth-technologies-limited-ipo', 'oyo-ipo', 'govindah-nutrition-limited-ipo'];
   const invoke = (overrides = {}, args = []) => {
@@ -158,11 +167,14 @@ test('audited-source acceptance is manual, fixed, serial and stops at the first 
   };
   const full = invoke();
   assert.equal(full.status, 0);
-  assert.deepEqual(full.calls, slugs.flatMap((slug, i) => [...(i ? ['sleep|1'] : []), `${slug}|IPOOnly.Scheduler.dll --financials-once`]));
+  assert.deepEqual(full.calls, [...slugs.flatMap((slug, i) => [...(i ? ['sleep|1'] : []), `${slug}|IPOOnly.Scheduler.dll --financials-once`]), 'readback|IPOOnly.Scheduler.dll --verify-reviewed-data']);
   assert.match(full.stdout, /not scheduled full recovery/);
   const failed = invoke({ TEST_FAIL_SLUG: slugs[1] });
   assert.equal(failed.status, 7);
   assert.deepEqual(failed.calls, full.calls.slice(0, 3));
+  const readbackFailed = invoke({ TEST_READBACK_EXIT: '8' });
+  assert.equal(readbackFailed.status, 8);
+  assert.deepEqual(readbackFailed.calls, full.calls);
   for (const blocked of [invoke({ GITHUB_EVENT_NAME: 'schedule' }), invoke({ GITHUB_REF: 'refs/heads/feature' }), invoke({}, ['arbitrary-slug'])]) {
     assert.equal(blocked.status, 1); assert.deepEqual(blocked.calls, []);
   }

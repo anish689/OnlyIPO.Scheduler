@@ -22,7 +22,7 @@ Production refresh now checks out the immutable `PRODUCTION_SCHEDULER_REVISION` 
 
 1. Require exact-head CI, local database repeat-write tests and self-review. Verify a recent encrypted production backup before data-changing promotion.
 2. Merge to main; record the merge SHA. Run staging catalogue partitions and `financials-audited-sources` (four fixed issuers, manual and serial; stops on the first failed issuer). The reviewed-document transport policy is described in [the parser guide](reviewed-rhp-parser.md).
-3. Read staging public catalogue, affected detail/allotment values and saved financial values. Repeat the affected refresh to prove persistence; retain run IDs and comparison evidence.
+3. Read staging public catalogue/allotment values and saved financial values. The strict source task finishes with a fixed read-only catalogue check, including all 33 detail timelines and provenance. Repeat the affected refresh to prove persistence; retain run IDs and comparison evidence.
 4. Set `PRODUCTION_SCHEDULER_REVISION` to that exact staged SHA, then run the corresponding production partitions and financial acceptance. Verify public results and storage evidence independently. Never copy staging credentials or database contents to production.
 5. Record partial failures and freshness gaps; manual success does not close natural-schedule, hosting or historical incident gates.
 
