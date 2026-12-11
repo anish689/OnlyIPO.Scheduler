@@ -49,6 +49,20 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(reviewed is null ? TimeSpan.FromSeconds(45) : TimeSpan.FromMinutes(3));
         token = deadline.Token;
+        var cacheDirectory = configuration["Financials:ReviewedPdfCacheDirectory"];
+        var cache = reviewed is not null && ReviewedPdfCache.Eligible(reviewed.Slug) && !string.IsNullOrWhiteSpace(cacheDirectory)
+            ? new ReviewedPdfCache(cacheDirectory, reviewed.Sha256) : null;
+        if (cache is not null)
+        {
+            using var cached = await cache.ReadAsync(token);
+            if (cached is not null)
+            {
+                var accepted = ParseDocument(cached, reviewed, reviewed!.Sha256, reviewed.Url, "application/pdf", token);
+                ReviewedRhpSources.RequireCoverage(reviewed.Slug, accepted);
+                logger.LogInformation("Reviewed PDF cache hit; complete checksum and financial coverage verified; no document request.");
+                return accepted;
+            }
+        }
         // Known filing pages are never fetched; only the exact reviewed target is requested.
         using var primary = await documents.GetAsync(reviewed?.Url ?? rhpUrl, HttpCompletionOption.ResponseHeadersRead, token);
         var replacement = reviewed is null && primary.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound
@@ -78,10 +92,23 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
             if (reviewed is not null) logger.LogInformation("Using checksum-verified official PDF for an exactly reviewed filing page.");
             else logger.LogInformation("Using checksum-verified official RHP replacement after provider HTTP {Status}.", (int)primary.StatusCode);
         }
+        var parsedDocument = ParseDocument(buffer, reviewed, actualHash, sourceUrl, response.Content.Headers.ContentType?.MediaType, token);
+        if (cache is not null)
+        {
+            ReviewedRhpSources.RequireCoverage(reviewed!.Slug, parsedDocument);
+            await cache.WriteAsync(buffer.ToArray(), token);
+            logger.LogInformation("Reviewed PDF cache prepared after complete checksum and financial coverage verification.");
+        }
+        return parsedDocument;
+    }
+
+    private FinancialFetchResult ParseDocument(MemoryStream buffer, ReviewedRhpSource? reviewed,
+        string? actualHash, string sourceUrl, string? mediaType, CancellationToken token)
+    {
         var bytes = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
         if (bytes[..Math.Min(1024, bytes.Length)].IndexOf("%PDF-"u8) < 0)
             throw new FinancialDocumentException(FinancialDocumentFailure.MissingPdfHeader, bytes,
-                response.Content.Headers.ContentType?.MediaType);
+                mediaType);
         buffer.Position = 0;
         var pages = new List<PdfPageText>();
         try
@@ -108,7 +135,7 @@ public sealed class FinancialEnrichmentService(UpstoxFinancialClient upstox, Htt
         catch (PdfDocumentFormatException)
         {
             throw new FinancialDocumentException(FinancialDocumentFailure.InvalidPdf, bytes,
-                response.Content.Headers.ContentType?.MediaType);
+                mediaType);
         }
         var parsed = parser.Parse(pages, sourceUrl, DateTimeOffset.UtcNow);
         return FinancialValidation.Usable(parsed)
