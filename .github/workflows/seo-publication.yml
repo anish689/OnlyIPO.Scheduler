@@ -1,0 +1,49 @@
+name: Publish fresh bilingual SEO data
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Validate staging only, or validate staging then publish production
+        type: choice
+        options: [staging, both]
+        default: staging
+        required: true
+  schedule:
+    # India 00:03 and 12:03. GitHub can delay or miss schedules; expiry stays enforced.
+    - cron: '33 6,18 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: seo-publication
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.SEO_PUBLICATION_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' || vars.SEO_PUBLICATION_SCHEDULE_ENABLED == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    environment: seo-publication
+    permissions:
+      contents: write # Only the separate metadata/cooldown branch is written by this controller.
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test fixed-target publication safeguards
+        run: node --test scripts/seo-publication.test.mjs
+      - name: Publish approved data with staging acceptance first
+        env:
+          SEO_PUBLICATION_TARGET: ${{ github.event_name == 'schedule' && 'both' || inputs.target }}
+          SEO_APPROVED_COMMIT: ${{ vars.SEO_APPROVED_COMMIT }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SEO_CLOUDFLARE_PAGES_TOKEN }}
+        run: node scripts/publish-seo.mjs

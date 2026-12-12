@@ -37,3 +37,5 @@ Snapshots include committed application/job results, not GitHub logs, external P
 ## Contributing and validation
 
 Use [the development workflow](docs/development-workflow.md): issue, focused branch, reviewable PR, checks and recorded promotion/rollback. CI includes scheduler tests with PostgreSQL, monitoring policy checks and fictional isolated PG17 backup/restore/encryption tests. Do not call a skipped database test a pass or run live production work to validate documentation.
+
+Fresh English/Hindi public HTML uses the separate [bounded publication controller](docs/seo-publication.md), with staging acceptance before production and durable cooldowns. It does not replace ingestion or activate public release.

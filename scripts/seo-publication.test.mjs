@@ -1,0 +1,113 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { initialState, reserveAttempt, validateState, captureResult, validateManifest, validateProject, canReuse, iso, projects } from './seo-publication-policy.mjs';
+import { publishSeo } from './publish-seo.mjs';
+const now=Date.parse('2026-12-12T10:00:00Z'),commit='a'.repeat(40),runId='12345';
+const manifest=environment=>({version:1,environment,commit,runId,indexable:false,capturedAt:iso(now),validUntil:iso(now+8*3_600_000),sourceUpdatedAt:iso(now-3_600_000),counts:{openPages:5,upcomingPages:28,listedPages:16,allotmentPages:23}});
+function project(environment) {
+  const vars={DEPLOYMENT_TARGET:environment,VITE_NEWS_ENABLED:'false',VITE_SEO_INDEXABLE:'false',PRODUCTION_PUBLIC_RELEASE:'false',PRODUCTION_ACCOUNTS_ENABLED:'false',PRODUCTION_ACCOUNT_PILOT_ENABLED:'false',VITE_PASSWORD_RECOVERY_ENABLED:'false',VITE_NOTIFICATION_PREFERENCES_ENABLED:'false'};
+  return {name:projects[environment],subdomain:`${projects[environment]}.pages.dev`,production_branch:'main',
+    source:{config:{owner:'anish689',repo_name:'only-ipo-web',production_deployments_enabled:false,preview_deployment_setting:'none'}},
+    build_config:{build_command:'npm run build:seo:publication',destination_dir:'dist'},
+    deployment_configs:{production:{env_vars:Object.fromEntries(Object.entries(vars).map(([k,value])=>[k,{type:'plain_text',value}]))}},
+    canonical_deployment:{id:environment==='staging'?'11111111-1111-4111-8111-111111111111':'22222222-2222-4222-8222-222222222222'}};
+}
+function simulator(options={}) {
+  let state=options.state??initialState(),sha=0;
+  const trace=[], records={staging:project('staging'),production:project('production')};
+  const ids={staging:'33333333-3333-4333-8333-333333333333',production:'44444444-4444-4444-8444-444444444444'};
+  const reply=data=>Response.json(data);
+  const fetchImpl=async(input,init={})=>{
+    const url=new URL(input),method=init.method??'GET';trace.push({host:url.hostname,path:url.pathname,method});
+    if(url.hostname==='api.github.com') {
+      if(options.stateMissing)return new Response('',{status:404});
+      if(method==='GET')return reply({sha:String(sha),content:Buffer.from(JSON.stringify(state)).toString('base64')});
+      const body=JSON.parse(init.body);
+      if(options.conflict || body.sha!==String(sha))return new Response('',{status:409});
+      state=JSON.parse(Buffer.from(body.content,'base64'));sha++;return reply({content:{sha:String(sha)}});
+    }
+    const environment=url.pathname.includes('youripo-production')||url.hostname.includes('youripo-production')?'production':'staging';
+    const p=records[environment];
+    if(url.hostname==='api.cloudflare.com') {
+      let result;
+      if(url.pathname.endsWith('/history/logs'))result={data:options.missingLogs?[]:[{line:'YOURIPO_SEO_CAPTURE_RESULT='+JSON.stringify({version:1,environment,runId,outcome:options.buildFailure?'failed':'prepared',retryAfter:iso(now+(options.buildFailure?2*86_400_000:0))})}]};
+      else if(url.pathname.endsWith('/rollback')) {p.canonical_deployment.id=url.pathname.split('/').at(-2);result={id:p.canonical_deployment.id};}
+      else if(url.pathname.includes('/deployments')) {
+        if(method==='POST' && options.triggerFailure)return new Response('',{status:503});
+        result={id:ids[environment],latest_stage:{name:options.inFlight?'build':'deploy',status:options.inFlight?'active':options.buildFailure?'failure':'success'},deployment_trigger:{metadata:{commit_hash:options.wrongCommit?'b'.repeat(40):commit}}};
+        if(!options.buildFailure)p.canonical_deployment.id=result.id;
+      } else {
+        if(method==='PATCH')Object.assign(p.deployment_configs.production.env_vars,JSON.parse(init.body).deployment_configs.production.env_vars);
+        result=p;
+      }
+      return reply({success:true,result});
+    }
+    if(url.pathname==='/seo-publication.json')return reply(options.badManifest?{...manifest(environment),indexable:true}:manifest(environment));
+    if(url.pathname==='/robots.txt')return new Response('User-agent: *\nDisallow: /\n');
+    if(url.pathname.includes('missing-page'))return new Response('missing',{status:404});
+    return new Response(`<html lang="${url.pathname.startsWith('/hi')?'hi':'en'}"><meta name="seo-snapshot-valid-until" content="${iso(now+8*3_600_000)}"><template id="seo-query-state"></template></html>`,{headers:{'X-Robots-Tag':'noindex,follow'}});
+  };
+  return {trace,get state(){return state;},run:()=>publishSeo({environment:options.environment??'both',commit,runId,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>now,sleep:async()=>{},log:()=>{}})};
+}
+test('successful pipeline persists reservation before build, accepts staging then production',async()=>{
+  const s=simulator();const result=await s.run();assert.deepEqual(result.map(r=>r.environment),['staging','production']);
+  const firstWrite=s.trace.findIndex(r=>r.host==='api.github.com'&&r.method==='PUT'),firstBuild=s.trace.findIndex(r=>r.method==='POST');
+  assert.ok(firstWrite<firstBuild);assert.equal(s.state.environments.production.lastSuccess.commit,commit);
+  assert.equal(s.trace.filter(r=>r.method==='POST'&&r.path.endsWith('/deployments')).length,2);
+});
+test('staging-only acceptance never builds production',async()=>{
+  const s=simulator({environment:'staging'});await s.run();assert.ok(s.trace.every(r=>!r.path.includes('youripo-production')));
+});
+test('failed capture stops production and persists provider Retry-After beyond next daily run',async()=>{
+  const s=simulator({buildFailure:true});await assert.rejects(s.run(),/Native build/);
+  assert.equal(s.state.environments.staging.retryAfter,iso(now+2*86_400_000));
+  assert.ok(s.trace.every(r=>!r.path.includes('youripo-production')));
+});
+test('missing build logs retain full crash reservation',async()=>{
+  const s=simulator({missingLogs:true});await assert.rejects(s.run());assert.equal(s.state.environments.staging.retryAfter,iso(now+86_400_000));
+});
+test('ambiguous build submission is not retried',async()=>{
+  const s=simulator({triggerFailure:true});await assert.rejects(s.run(),/503/);
+  assert.equal(s.trace.filter(r=>r.method==='POST').length,1);assert.equal(s.state.environments.staging.retryAfter,iso(now+86_400_000));
+  assert.equal(s.state.environments.staging.needsReview,true);
+  assert.throws(()=>reserveAttempt(s.state,'staging',commit,'999',now+2*86_400_000),/manual review/);
+});
+test('unfinished provider deployment requires review even after cooldown',async()=>{
+  const s=simulator({inFlight:true});await assert.rejects(s.run(),/timed out/);
+  assert.equal(s.state.environments.staging.needsReview,true);
+  assert.ok(s.trace.every(r=>!r.path.includes('youripo-production')));
+  assert.throws(()=>reserveAttempt(s.state,'staging',commit,'999',now+2*86_400_000),/manual review/);
+});
+test('workflow uses main-only free runner, explicit enable switches and protected secret context',()=>{
+  const workflow=readFileSync(new URL('../.github/workflows/seo-publication.yml',import.meta.url),'utf8');
+  for(const required of ["github.ref == 'refs/heads/main'", "vars.SEO_PUBLICATION_ENABLED == 'true'",
+    "vars.SEO_PUBLICATION_SCHEDULE_ENABLED == 'true'",'runs-on: ubuntu-24.04','environment: seo-publication',
+    'cancel-in-progress: false','persist-credentials: false','secrets.SEO_CLOUDFLARE_PAGES_TOKEN',
+    "cron: '33 6,18 * * *'"])assert.ok(workflow.includes(required),required);
+  for(const forbidden of ['pull_request_target:', 'upload-artifact', 'actions/cache', 'self-hosted'])assert.equal(workflow.includes(forbidden),false,forbidden);
+});
+for(const [label,options] of [['absent state',{stateMissing:true}],['concurrent reservation',{conflict:true}]])
+  test(`${label} makes no Cloudflare mutation`,async()=>{const s=simulator(options);await assert.rejects(s.run());assert.ok(s.trace.every(r=>r.host!=='api.cloudflare.com'||r.method==='GET'));});
+for(const options of [{badManifest:true},{wrongCommit:true}])test('invalid hosted release rolls back and blocks production '+JSON.stringify(options),async()=>{
+  const s=simulator(options);await assert.rejects(s.run());assert.equal(s.state.environments.staging.rollback,'verified');assert.ok(s.trace.every(r=>!r.path.includes('youripo-production')));
+});
+test('fresh accepted deployments are reused without builds',async()=>{
+  const state=initialState();for(const e of ['staging','production'])state.environments[e].lastSuccess=manifest(e);
+  const s=simulator({state});const result=await s.run();assert.ok(result.every(r=>r.outcome==='reused-fresh-accepted-publication'));assert.ok(s.trace.every(r=>r.method==='GET'));
+});
+test('cooldown, corrupt state, and rolling quota fail closed',()=>{
+  assert.throws(()=>validateState({version:1,attempts:[],environments:{}}));
+  const held=reserveAttempt(initialState(),'staging',commit,runId,now);
+  assert.throws(()=>reserveAttempt(held,'staging',commit,'555',now+100),/cooldown/);
+  const state=initialState();state.attempts=Array.from({length:4},()=>({environment:'staging',at:iso(now-1000)}));
+  assert.throws(()=>reserveAttempt(state,'staging',commit,runId,now),/daily limit/);
+});
+test('publication rejects stale source data and non-gated production config',()=>{
+  assert.throws(()=>validateManifest({...manifest('production'),sourceUpdatedAt:iso(now-37*3_600_000)},'production',commit,runId,now));
+  const p=project('production');p.deployment_configs.production.env_vars.PRODUCTION_ACCOUNTS_ENABLED.value='true';assert.throws(()=>validateProject(p,'production'));
+  assert.equal(canReuse({...manifest('staging'),sourceUpdatedAt:iso(now-37*3_600_000)},'staging',commit,now),false);
+});
+test('unrelated or malformed build log markers cannot release cooldown',()=>{
+  assert.equal(captureResult({data:[{line:'YOURIPO_SEO_CAPTURE_RESULT={bad}'},{line:'YOURIPO_SEO_CAPTURE_RESULT='+JSON.stringify({version:1,environment:'production',runId,outcome:'prepared',retryAfter:iso(now)})}]},'staging',runId),null);
+});
