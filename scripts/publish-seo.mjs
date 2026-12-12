@@ -1,0 +1,126 @@
+import process from 'node:process';
+import { pathToFileURL } from 'node:url';
+import { ACCOUNT, REPOSITORY, STATE_BRANCH, STATE_PATH, projects, validateState, reserveAttempt,
+  captureResult, canReuse, validateManifest, validateProject, unchangedProjectSettings, iso } from './seo-publication-policy.mjs';
+
+export async function publishSeo({ environment='both', commit, runId, githubToken, cloudflareToken,
+  fetchImpl=globalThis.fetch, now=()=>Date.now(), sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)), log=console.log }={}) {
+  if(!['staging','both'].includes(environment) || !/^[a-f0-9]{40}$/.test(commit??'') || !/^\d+$/.test(runId??'') || !githubToken || !cloudflareToken)
+    throw new Error('Missing or invalid publication configuration.');
+  async function request(base, path, token, method='GET', body) {
+    const headers={Accept:'application/json',Authorization:`Bearer ${token}`};
+    const isForm=body instanceof FormData;
+    if(body && !isForm)headers['Content-Type']='application/json';
+    const response=await fetchImpl(base+path,{method,headers,body:body?(isForm?body:JSON.stringify(body)):undefined,redirect:'error',signal:AbortSignal.timeout(60_000)});
+    if(!response.ok)throw new Error(`Publication control request failed with HTTP ${response.status}; no retry.`);
+    const result=await response.json();
+    if(base.includes('cloudflare') && result.success!==true)throw new Error('Cloudflare rejected publication control request.');
+    return base.includes('cloudflare')?result.result:result;
+  }
+  const gh=(path,method,body)=>request('https://api.github.com',`/repos/${REPOSITORY}${path}`,githubToken,method,body);
+  const cf=(environment,path='',method,body)=>request('https://api.cloudflare.com/client/v4',`/accounts/${ACCOUNT}/pages/projects/${projects[environment]}${path}`,cloudflareToken,method,body);
+  let stored=await gh(`/contents/${STATE_PATH}?ref=${STATE_BRANCH}`);
+  let state=validateState(JSON.parse(Buffer.from(stored.content,'base64').toString('utf8')));
+  async function save(next) {
+    validateState(next);
+    const result=await gh(`/contents/${STATE_PATH}`,'PUT',{branch:STATE_BRANCH,sha:stored.sha,
+      message:`Record bounded SEO publication ${runId}`,content:Buffer.from(JSON.stringify(next,null,2)+'\n').toString('base64')});
+    stored={sha:result.content.sha};state=next;
+  }
+  async function hosted(environment,path) {
+    const response=await fetchImpl(`https://${projects[environment]}.pages.dev${path}`,{headers:{Accept:path.endsWith('.json')?'application/json':'text/html'},redirect:'manual',credentials:'omit',signal:AbortSignal.timeout(30_000)});
+    return response;
+  }
+  async function checkPages(environment) {
+    for(const path of ['/','/hi/','/ipos','/hi/ipos','/allotments','/hi/allotments']) {
+      const response=await hosted(environment,path),html=await response.text();
+      if(response.status!==200 || !response.headers.get('X-Robots-Tag')?.includes('noindex') ||
+        !html.includes(`lang="${path.startsWith('/hi')?'hi':'en'}"`) || !html.includes('id="seo-query-state"') ||
+        !/<meta[^>]+name="seo-snapshot-valid-until"/.test(html))throw new Error('Hosted page/language/data/robots acceptance failed.');
+    }
+    const robots=await hosted(environment,'/robots.txt');
+    if(robots.status!==200 || !(await robots.text()).includes('Disallow: /'))throw new Error('Preview crawler protection changed.');
+    const missing=await hosted(environment,'/hi/seo-publication-missing-page');
+    if(missing.status!==404)throw new Error('Hosted Hindi 404 acceptance failed.');
+  }
+  const results=[];
+  for(const target of environment==='both'?['staging','production']:['staging']) {
+    const project=validateProject(await cf(target),target);
+    const last=state.environments[target].lastSuccess;
+    if(!state.environments[target].needsReview && canReuse(last,target,commit,now())) {
+      const response=await hosted(target,'/seo-publication.json');
+      const live=response.ok?await response.json():null;
+      if(canReuse(live,target,commit,now()) && live.runId===last.runId) {
+        results.push({environment:target,outcome:'reused-fresh-accepted-publication',commit,validUntil:live.validUntil});
+        continue;
+      }
+    }
+    const retryAfter=state.environments[target].retryAfter;
+    await save(reserveAttempt(state,target,commit,runId,now())); // Durable CAS before any native build/capture.
+    let deployment, result, submitted=false, accepted=false, rollback='not-needed';
+    const previous=project.canonical_deployment?.id;
+    try {
+      const variables={SEO_PUBLICATION_APPROVED_SHA:commit,SEO_PUBLICATION_RUN_ID:runId,
+        SEO_PUBLICATION_LEASE_UNTIL:iso(now()+25*60_000),SEO_CAPTURE_RETRY_AFTER:retryAfter};
+      await cf(target,'','PATCH',{deployment_configs:{production:{env_vars:Object.fromEntries(Object.entries(variables).map(([key,value])=>[key,{type:'plain_text',value}]))}}});
+      const checked=validateProject(await cf(target),target);
+      if(unchangedProjectSettings(checked)!==unchangedProjectSettings(project))throw new Error('Unrelated provider configuration changed; stopped before build.');
+      for(const [key,value] of Object.entries(variables))if(checked.deployment_configs.production.env_vars[key]?.value!==value)throw new Error('Publication lease configuration did not persist.');
+      const body=new FormData();body.set('branch','main');
+      submitted=true;
+      deployment=await cf(target,'/deployments','POST',body);
+      if(!/^[a-f0-9-]{36}$/.test(deployment.id??''))throw new Error('Provider returned an invalid deployment identity.');
+      log(JSON.stringify({environment:target,outcome:'building',deployment:deployment.id,commit}));
+      for(let poll=0;poll<40;poll++) {
+        if(['failure','canceled'].includes(deployment.latest_stage?.status))break;
+        if(deployment.latest_stage?.name==='deploy' && deployment.latest_stage?.status==='success')break;
+        await sleep(30_000);
+        deployment=await cf(target,`/deployments/${deployment.id}`);
+      }
+      const logs=await cf(target,`/deployments/${deployment.id}/history/logs?size=10000000`);
+      result=captureResult(logs,target,runId);
+      if(deployment.latest_stage?.name!=='deploy' || deployment.latest_stage?.status!=='success' || result?.outcome!=='prepared')
+        throw new Error('Native build failed, timed out or lacks capture evidence; no retry.');
+      if(deployment.deployment_trigger?.metadata?.commit_hash!==commit)throw new Error('Deployed revision differs from approval.');
+      const response=await hosted(target,'/seo-publication.json');
+      if(response.status!==200)throw new Error('Publication manifest unavailable.');
+      const manifest=validateManifest(await response.json(),target,commit,runId,now());
+      await checkPages(target);
+      const next=structuredClone(state);
+      next.environments[target]={retryAfter:iso(now()),lastSuccess:{...manifest,deployment:deployment.id},lastOutcome:'accepted'};
+      await save(next);
+      accepted=true;
+      const record={environment:target,outcome:'accepted',deployment:deployment.id,commit,counts:manifest.counts,sourceUpdatedAt:manifest.sourceUpdatedAt,validUntil:manifest.validUntil};
+      results.push(record);log(JSON.stringify(record));
+    } catch(error) {
+      if(deployment?.id && !result) {
+        try {result=captureResult(await cf(target,`/deployments/${deployment.id}/history/logs?size=10000000`),target,runId);}catch { /* Keep the crash reservation. */ }
+      }
+      if(deployment?.latest_stage?.name==='deploy' && deployment.latest_stage.status==='success' && previous && !accepted) {
+        try {await cf(target,`/deployments/${previous}/rollback`,'POST');rollback=(await cf(target)).canonical_deployment?.id===previous?'verified':'unverified';}
+        catch {rollback='failed';}
+      }
+      const next=structuredClone(state),current=next.environments[target];
+      current.lastOutcome='failed';current.rollback=rollback;
+      const terminal=deployment && (['failure','canceled'].includes(deployment.latest_stage?.status) ||
+        (deployment.latest_stage?.name==='deploy' && deployment.latest_stage?.status==='success'));
+      current.needsReview=(submitted && !terminal) || ['failed','unverified'].includes(rollback) ||
+        (deployment?.latest_stage?.name==='deploy' && deployment.latest_stage?.status==='success' && !previous);
+      if(deployment?.id)current.lastDeployment=deployment.id;
+      current.retryAfter=result?iso(Math.max(now()+30*60_000,Date.parse(result.retryAfter))):current.retryAfter;
+      if(!current.needsReview)delete current.active;
+      await save(next);
+      log(JSON.stringify({environment:target,outcome:'failed',retryAfter:current.retryAfter,rollback,needsReview:current.needsReview}));
+      throw error;
+    }
+  }
+  return results;
+}
+
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
+  try {
+    const result=await publishSeo({environment:process.env.SEO_PUBLICATION_TARGET??'both',commit:process.env.SEO_APPROVED_COMMIT,
+      runId:process.env.GITHUB_RUN_ID,githubToken:process.env.GITHUB_TOKEN,cloudflareToken:process.env.CLOUDFLARE_API_TOKEN});
+    console.log(JSON.stringify({publication:'accepted',results:result}));
+  }catch(error){console.error(error.message);process.exitCode=1;}
+}

@@ -1,0 +1,78 @@
+export const ACCOUNT = '22a2d73d8821abf95f7f3ea87365820b';
+export const REPOSITORY = 'anish689/OnlyIPO.Scheduler';
+export const STATE_BRANCH = 'ops/seo-publication-state';
+export const STATE_PATH = 'seo-publication-state.json';
+export const projects = { staging:'youripo-staging', production:'youripo-production' };
+const fail = message => { throw new Error(message); };
+export const iso = time => new Date(time).toISOString();
+export function initialState() {
+  return {version:1, attempts:[], environments:Object.fromEntries(Object.keys(projects).map(key=>[key,{retryAfter:'1970-01-01T00:00:00.000Z',lastSuccess:null}]))};
+}
+export function validateState(state) {
+  if(state?.version!==1 || !Array.isArray(state.attempts)) fail('Publication state is missing or invalid; manual repair required.');
+  for(const environment of Object.keys(projects)) {
+    if(!Number.isFinite(Date.parse(state.environments?.[environment]?.retryAfter))) fail('Publication cooldown state is invalid.');
+  }
+  if(state.attempts.some(a=>!projects[a.environment] || !Number.isFinite(Date.parse(a.at)))) fail('Publication attempt history is invalid.');
+  return state;
+}
+export function reserveAttempt(state, environment, commit, runId, now=Date.now()) {
+  validateState(state);
+  if(!projects[environment] || !/^[a-f0-9]{40}$/.test(commit) || !/^\d+$/.test(runId)) fail('Invalid publication identity.');
+  const current=state.environments[environment];
+  if(current.needsReview) fail('An uncertain deployment requires manual review; no build started.');
+  if(Date.parse(current.retryAfter)>now) fail('Publication is in persisted cooldown; no build started.');
+  if(state.attempts.filter(a=>a.environment===environment && Date.parse(a.at)>now-86_400_000).length>=4)
+    fail('Four-attempt rolling daily limit reached; no build started.');
+  const next=structuredClone(state);
+  next.attempts=next.attempts.filter(a=>Date.parse(a.at)>now-32*86_400_000);
+  next.attempts.push({environment,commit,runId,at:iso(now)});
+  // A crash/cancellation leaves this reservation in place, never an unlocked retry.
+  next.environments[environment]={...current,retryAfter:iso(now+86_400_000),active:{commit,runId,startedAt:iso(now)}};
+  return next;
+}
+export function captureResult(logs, environment, runId) {
+  const rows=logs?.data?.map(row=>row.line.match(/YOURIPO_SEO_CAPTURE_RESULT=(\{.*\})/)?.[1]).filter(Boolean)??[];
+  for(const text of rows.reverse()) {
+    let row;try{row=JSON.parse(text);}catch{continue;}
+    if(row.version===1 && row.environment===environment && row.runId===runId && ['failed','prepared'].includes(row.outcome) && Number.isFinite(Date.parse(row.retryAfter))) return row;
+  }
+  return null; // Preserve the full reservation if build logs are missing/truncated.
+}
+export function canReuse(manifest, environment, commit, now=Date.now()) {
+  return manifest?.environment===environment && manifest.commit===commit && manifest.indexable===false &&
+    Date.parse(manifest.capturedAt)<=now+60_000 && Date.parse(manifest.capturedAt)>now-6*3_600_000 && Date.parse(manifest.validUntil)>now+60*60_000 &&
+    Date.parse(manifest.sourceUpdatedAt)>now-36*3_600_000 && Date.parse(manifest.sourceUpdatedAt)<=now+60_000;
+}
+export function unchangedProjectSettings(project) {
+  const copy=structuredClone({source:project.source,build:project.build_config,config:project.deployment_configs});
+  for(const key of ['SEO_PUBLICATION_APPROVED_SHA','SEO_PUBLICATION_RUN_ID','SEO_PUBLICATION_LEASE_UNTIL','SEO_CAPTURE_RETRY_AFTER'])
+    delete copy.config?.production?.env_vars?.[key];
+  const stable=value=>Array.isArray(value)?value.map(stable):value && typeof value==='object'
+    ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,stable(value[key])])):value;
+  return JSON.stringify(stable(copy));
+}
+export function validateManifest(manifest, environment, commit, runId, now=Date.now()) {
+  if(manifest?.version!==1 || manifest.environment!==environment || manifest.commit!==commit || manifest.runId!==runId || manifest.indexable!==false)
+    fail('Hosted publication identity does not match the approved build.');
+  if(!(Date.parse(manifest.capturedAt)<=now+60_000 && Date.parse(manifest.capturedAt)>now-60*60_000 && Date.parse(manifest.validUntil)>now+10*60_000))
+    fail('Hosted publication is stale or has insufficient lifetime.');
+  if(!(Date.parse(manifest.sourceUpdatedAt)>now-36*3_600_000 && Date.parse(manifest.sourceUpdatedAt)<=now+60_000)) fail('Hosted source freshness failed.');
+  if(Object.values(manifest.counts??{}).length!==4 || Object.values(manifest.counts).some(n=>!Number.isInteger(n)||n<0)) fail('Hosted record counts are invalid.');
+  return manifest;
+}
+export function validateProject(project, environment) {
+  if(project?.name!==projects[environment] || project.subdomain!==`${projects[environment]}.pages.dev` || project.production_branch!=='main' ||
+    project.source?.config?.owner!=='anish689' || project.source?.config?.repo_name!=='only-ipo-web' ||
+    project.build_config?.build_command!=='npm run build:seo:publication' || project.build_config?.destination_dir!=='dist' ||
+    project.source?.config?.production_deployments_enabled!==false || project.source?.config?.preview_deployment_setting!=='none') fail('Unexpected Pages project/repository/build controls.');
+  const value=key=>project.deployment_configs?.production?.env_vars?.[key]?.value;
+  if(value('DEPLOYMENT_TARGET')!==environment || value('VITE_NEWS_ENABLED')!=='false' || value('VITE_SEO_INDEXABLE')==='true') fail('Unexpected preview flags.');
+  if(environment==='production') {
+    for(const name of ['PRODUCTION_PUBLIC_RELEASE','PRODUCTION_ACCOUNTS_ENABLED','PRODUCTION_ACCOUNT_PILOT_ENABLED','VITE_PASSWORD_RECOVERY_ENABLED','VITE_NOTIFICATION_PREFERENCES_ENABLED'])
+      if(value(name)!=='false')fail('Production release/account protections must remain closed.');
+    for(const name of ['VITE_NEW_IPO_ANNOUNCEMENTS_ENABLED','VITE_BROKER_LINKS_ENABLED','VITE_SELF_REPORTED_APPLICATIONS_ENABLED','PRODUCTION_REMINDER_PILOT_ENABLED','PRODUCTION_ANNOUNCEMENT_PILOT_ENABLED'])
+      if(value(name) && value(name)!=='false')fail('Optional production feature activation is not authorized by publication.');
+  }
+  return project;
+}

@@ -55,7 +55,7 @@ jobs:
         with:
           node-version: '22'
       - name: Monitoring and workflow policy tests
-        run: node --test scripts/refresh-health.test.mjs scripts/refresh-matrix.test.mjs scripts/check-refresh.test.mjs scripts/recover-refresh.test.mjs scripts/workflow-contract.test.mjs scripts/backup/health.test.mjs
+        run: node --test scripts/refresh-health.test.mjs scripts/refresh-matrix.test.mjs scripts/check-refresh.test.mjs scripts/recover-refresh.test.mjs scripts/workflow-contract.test.mjs scripts/backup/health.test.mjs scripts/seo-publication.test.mjs
 
       - name: Build
         run: dotnet build IPOOnly.Scheduler.sln --configuration Release --no-restore
