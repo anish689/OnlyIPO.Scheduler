@@ -10,13 +10,27 @@
   ],
   "environments": {
     "staging": {
-      "retryAfter": "2026-12-13T10:33:19.167Z",
-      "lastSuccess": null,
-      "active": {
+      "retryAfter": "2026-12-12T10:34:32.216Z",
+      "lastSuccess": {
+        "version": 1,
+        "environment": "staging",
         "commit": "5d5e1db331c1a716c7168c1d5fe9f91212385b03",
         "runId": "20261212103317",
-        "startedAt": "2026-12-12T10:33:19.167Z"
-      }
+        "leaseUntil": "2026-12-12T10:58:20.699Z",
+        "capturedAt": "2026-12-12T10:33:37.686Z",
+        "validUntil": "2026-12-12T18:30:00.000Z",
+        "businessDate": "2026-12-12",
+        "sourceUpdatedAt": "2026-12-12T08:30:34.378898+00:00",
+        "indexable": false,
+        "counts": {
+          "openPages": 5,
+          "upcomingPages": 28,
+          "listedPages": 16,
+          "allotmentPages": 23
+        },
+        "deployment": "e7c719f2-ea4d-4ef9-84e0-617a11ef670b"
+      },
+      "lastOutcome": "accepted"
     },
     "production": {
       "retryAfter": "1970-01-01T00:00:00.000Z",
