@@ -24,11 +24,17 @@
       "commit": "7e02a510e116584ec9b022b72ff80d322f7e5749",
       "runId": "20261212115642",
       "at": "2026-12-12T11:56:45.576Z"
+    },
+    {
+      "environment": "staging",
+      "commit": "932f17e4725589b253d3597843bd30a63c45ed4f",
+      "runId": "20261213075431",
+      "at": "2026-12-13T07:54:33.701Z"
     }
   ],
   "environments": {
     "staging": {
-      "retryAfter": "2026-12-12T11:52:26.311Z",
+      "retryAfter": "2026-12-14T07:54:33.701Z",
       "lastSuccess": {
         "version": 1,
         "environment": "staging",
@@ -48,7 +54,12 @@
         },
         "deployment": "b7e2dd5b-6228-440a-9ba2-6517e9435e05"
       },
-      "lastOutcome": "accepted"
+      "lastOutcome": "accepted",
+      "active": {
+        "commit": "932f17e4725589b253d3597843bd30a63c45ed4f",
+        "runId": "20261213075431",
+        "startedAt": "2026-12-13T07:54:33.701Z"
+      }
     },
     "production": {
       "retryAfter": "2026-12-12T11:58:30.240Z",
