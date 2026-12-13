@@ -156,7 +156,7 @@ printf "%s|%s\\n" "$Financials__Slug" "$*" >> "$TEST_TRACE"
 if [ "$Financials__Slug" = "\${TEST_FAIL_SLUG:-}" ]; then exit 7; fi
 `, { mode: 0o700 });
   writeFileSync(join(directory, 'sleep'), '#!/usr/bin/env bash\nprintf "sleep|%s\\n" "$*" >> "$TEST_TRACE"\n', { mode: 0o700 });
-  const slugs = ['atomberg-technologies-limited-ipo', 'social-worth-technologies-limited-ipo', 'oyo-ipo', 'govindah-nutrition-limited-ipo'];
+  const slugs = ['atomberg-technologies-limited-ipo', 'social-worth-technologies-limited-ipo', 'oyo-ipo', 'govindah-nutrition-limited-ipo', 'appl-containers-limited-ipo'];
   const invoke = (overrides = {}, args = []) => {
     rmSync(trace, { force: true });
     const result = spawnSync('bash', [new URL('./financials-audited-sources.sh', import.meta.url).pathname, ...args], {
@@ -190,8 +190,8 @@ for (const environment of ['staging', 'production']) {
     assert.ok(restore.includes('actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830'));
     assert.ok(save.includes('actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830'));
     const paths = block => [...block.matchAll(/\$\{\{ runner.temp \}\}\/reviewed-public-pdfs\/([0-9a-f]{64})\.pdf/g)].map(x => x[1]);
-    assert.equal(paths(restore).length, 4);
-    assert.equal(new Set(paths(restore)).size, 4);
+    assert.equal(paths(restore).length, 5);
+    assert.equal(new Set(paths(restore)).size, 5);
     assert.deepEqual(paths(save), paths(restore));
     const reviewedSources = readFileSync(new URL('../src/IPOOnly.Scheduler/Financials/ReviewedRhpSources.cs', import.meta.url), 'utf8');
     for (const hash of paths(save)) assert.ok(reviewedSources.includes(hash));

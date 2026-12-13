@@ -79,6 +79,7 @@ jobs:
               ${{ runner.temp }}/reviewed-public-pdfs/5948bb3a8bcc99a980f40fb7165b1d4cedc40886659e5e31c76679a49b5046fb.pdf
               ${{ runner.temp }}/reviewed-public-pdfs/1fd93de600c97b3e1431175939cd7f3e43b66bd7d87fc69c43002a640bda0131.pdf
               ${{ runner.temp }}/reviewed-public-pdfs/bb3ba8ffb64fd0e9232b48a6cca76267510e496482cf07714f8ba675e3f2caa5.pdf
+              ${{ runner.temp }}/reviewed-public-pdfs/5067b2f21451612b0aefb91e140ec3ab493dbb2c1ce2517f5d0bc3ced302c162.pdf
           key: reviewed-rhp-v1-${{ hashFiles('src/IPOOnly.Scheduler/Financials/ReviewedRhpSources.cs') }}
       - name: Publish one-shot worker
         run: dotnet publish src/IPOOnly.Scheduler/IPOOnly.Scheduler.csproj -c Release -o out
@@ -132,4 +133,5 @@ jobs:
               ${{ runner.temp }}/reviewed-public-pdfs/5948bb3a8bcc99a980f40fb7165b1d4cedc40886659e5e31c76679a49b5046fb.pdf
               ${{ runner.temp }}/reviewed-public-pdfs/1fd93de600c97b3e1431175939cd7f3e43b66bd7d87fc69c43002a640bda0131.pdf
               ${{ runner.temp }}/reviewed-public-pdfs/bb3ba8ffb64fd0e9232b48a6cca76267510e496482cf07714f8ba675e3f2caa5.pdf
+              ${{ runner.temp }}/reviewed-public-pdfs/5067b2f21451612b0aefb91e140ec3ab493dbb2c1ce2517f5d0bc3ced302c162.pdf
           key: ${{ steps.reviewed-pdfs.outputs.cache-primary-key }}

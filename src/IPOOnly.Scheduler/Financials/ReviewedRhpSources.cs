@@ -8,6 +8,9 @@ internal static class ReviewedRhpSources
 {
     private static readonly ReviewedRhpSource[] Sources =
     [
+        new("appl-containers-limited-ipo", "https://www.sebi.gov.in/filings/public-issues/dec-2026/appl-containers-limited-rhp_106220.html",
+            "https://www.applcontainers.com/documents/investors-downloads/offer-documents/APPL_RHP_09.12.26_with_RFS.pdf",
+            "5067b2f21451612b0aefb91e140ec3ab493dbb2c1ce2517f5d0bc3ced302c162", "consolidated", 368),
         new("govindah-nutrition-limited-ipo", "https://www.sebi.gov.in/filings/public-issues/dec-2026/govindah-nutrition-limited_106135.html",
             "https://www.govindahnutrition.com/_files/ugd/6f66a5_7e05ef6e53a04864824de81e3ab6a755.pdf",
             "bb3ba8ffb64fd0e9232b48a6cca76267510e496482cf07714f8ba675e3f2caa5", "standalone", 259),
