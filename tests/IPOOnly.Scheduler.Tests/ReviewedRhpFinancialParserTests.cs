@@ -37,6 +37,7 @@ public sealed class ReviewedRhpFinancialParserTests
     [InlineData("social-worth")]
     [InlineData("oravel")]
     [InlineData("govindah")]
+    [InlineData("appl")]
     public void Actual_geometry_matches_all_independently_reviewed_annual_values(string name)
     {
         var f = Load(name);
@@ -78,6 +79,7 @@ public sealed class ReviewedRhpFinancialParserTests
     [InlineData("social-worth")]
     [InlineData("oravel")]
     [InlineData("govindah")]
+    [InlineData("appl")]
     public void Known_hash_rejects_every_nonexact_url_page_count_and_geometry(string name)
     {
         var f = Load(name);
@@ -99,6 +101,10 @@ public sealed class ReviewedRhpFinancialParserTests
     [InlineData("oravel", 652, "Millions")]
     [InlineData("govindah", 259, "Lakhs)")]
     [InlineData("govindah", 225, "subsidiary")]
+    [InlineData("appl", 1, "RED")]
+    [InlineData("appl", 368, "U28129GJ2021PLC126531)")]
+    [InlineData("appl", 368, "CONSOLIDATED")]
+    [InlineData("appl", 368, "Lakhs")]
     [InlineData("tmc", 1, "RED")]
     [InlineData("tmc", 340, "TMC")]
     [InlineData("tmc", 340, "U29299GJ2009PLC107122")]
@@ -123,6 +129,7 @@ public sealed class ReviewedRhpFinancialParserTests
     }
 
     [Theory]
+    [InlineData("appl", 368, 758, 781)]
     [InlineData("gujarat", 276, 672, 688)]
     [InlineData("tmc", 340, 648, 684)]
     [InlineData("integris", 419, 1061, 1096)]
@@ -139,6 +146,7 @@ public sealed class ReviewedRhpFinancialParserTests
     [InlineData("social-worth", 318, 491, 498, 394)]
     [InlineData("oravel", 652, 380, 389, 366)]
     [InlineData("govindah", 259, 349, 357, 368)]
+    [InlineData("appl", 368, 549, 556, 334)]
     [InlineData("gujarat", 276, 434, 442, 345)]
     [InlineData("tmc", 340, 424, 433, 362)]
     [InlineData("integris", 419, 731, 739, 610)]

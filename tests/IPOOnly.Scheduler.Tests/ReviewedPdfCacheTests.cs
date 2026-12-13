@@ -76,12 +76,13 @@ public sealed class ReviewedPdfCacheTests : IDisposable
         Assert.Throws<InvalidDataException>(() => new ReviewedPdfCache(directory, value));
 
     [Fact]
-    public void Only_four_audited_issuers_are_eligible()
+    public void Only_five_audited_issuers_are_eligible()
     {
         Assert.True(ReviewedPdfCache.Eligible("atomberg-technologies-limited-ipo"));
         Assert.True(ReviewedPdfCache.Eligible("social-worth-technologies-limited-ipo"));
         Assert.True(ReviewedPdfCache.Eligible("oyo-ipo"));
         Assert.True(ReviewedPdfCache.Eligible("govindah-nutrition-limited-ipo"));
+        Assert.True(ReviewedPdfCache.Eligible("appl-containers-limited-ipo"));
         Assert.False(ReviewedPdfCache.Eligible("integris-medtech-limited-ipo"));
         Assert.False(ReviewedPdfCache.Eligible("arbitrary"));
     }

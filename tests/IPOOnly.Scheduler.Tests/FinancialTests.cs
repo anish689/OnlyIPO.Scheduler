@@ -321,6 +321,7 @@ public sealed class FinancialTests
     [InlineData("nov-2026/tmc-transformers-india-limited-rhp_103902.html", "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796015464544.pdf", "42eda99f00920fa1a27212fb8e0df80405d21d0c29e3e4927c6791c1162954b1")]
     [InlineData("nov-2026/travelstack-tech-limited-rhp_103325.html", "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2026/1796022174989.pdf", "450ef8d13aa9c66b20d473e56c33f1fc6f974b02cd5a1528b42e7c658f931e57")]
     [InlineData("dec-2026/gujarat-victory-forgings-limited-rhp_80600.html", "https://www.sebi.gov.in/sebi_data/attachdocs/dec-2026/1796200663505.pdf", "8983ff890880a8fd4cdbe73fda3fe497f60cbecaa189991d9a9a5005fefa3add")]
+    [InlineData("dec-2026/appl-containers-limited-rhp_106220.html", "https://www.applcontainers.com/documents/investors-downloads/offer-documents/APPL_RHP_09.12.26_with_RFS.pdf", "5067b2f21451612b0aefb91e140ec3ab493dbb2c1ce2517f5d0bc3ced302c162")]
     public async Task Exact_reviewed_filing_skips_HTML_and_rejects_changed_PDF(string filing, string target, string hash)
     {
         var source = "https://www.sebi.gov.in/filings/public-issues/" + filing;
@@ -345,6 +346,7 @@ public sealed class FinancialTests
     [Theory]
     [InlineData("https://integrismedtech.com/wp-content/uploads/2026/11/Integris-Medtech-Limited-RHP.pdf")]
     [InlineData("https://www.nuvama.com/wp-content/uploads/2026/11/TravelStack-RHP-27.11.2026.pdf")]
+    [InlineData("https://www.applcontainers.com/documents/investors-downloads/offer-documents/APPL_RHP_09.12.26_with_RFS.pdf")]
     public async Task Reviewed_hosts_are_not_globally_allowed_even_for_direct_target_input(string target)
     {
         Assert.False(FinancialEnrichmentService.AllowedRhp(target));

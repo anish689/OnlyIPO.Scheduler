@@ -145,10 +145,29 @@ The bounded manual financial acceptance task now ends with `--verify-reviewed-da
 
 The successful six-partition production run 48720856696 populated the four reviewed sources. A subsequent acceptance run 48724000784 hit another Atomberg SEBI body interruption (3,157,703 bytes initially; 9,277,088 combined after its one valid continuation). Saved observations were retained. Repeated downloads of the same immutable, checksum-pinned document are not a reliable acceptance dependency.
 
-`Financials:ReviewedPdfCacheDirectory` is optional and unset by default. The existing staging/production refresh workflows set a dedicated runner-temporary directory. Only Atomberg, Social Worth, Oravel and Govindah are eligible. Four explicit SHA-256 PDF paths are restored from the same main-branch GitHub cache key, derived from the reviewed-source manifest. There are no broad restore prefixes, executable cache paths, customer records, request logs or credentials. The pinned cache action reads only these public documents.
+`Financials:ReviewedPdfCacheDirectory` is optional and unset by default. The existing staging/production refresh workflows set a dedicated runner-temporary directory. Only Atomberg, Social Worth, Oravel, Govindah and APPL Containers are eligible. Five explicit SHA-256 PDF paths are restored from the same main-branch GitHub cache key, derived from the reviewed-source manifest. There are no broad restore prefixes, executable cache paths, customer records, request logs or credentials. The pinned cache action reads only these public documents.
 
 Every hit rechecks the complete SHA-256, PDF signature, 30 MiB per-file ceiling, exact issuer/source identity, parser profile and six annual observations. It never substitutes a cached document for a changed/unreviewed source. Corrupt, oversized or linked files fail visibly without a network retry. Missing/evicted cache entries use the existing bounded source download; only complete, validated PDF content is written atomically. Download attempts, transfer budgets and deadlines are unchanged. The cache is not evidence that the upstream site is currently reachable.
 
 Only a successful manual `financials-audited-sources` run, including committed financial readback and the 33-record catalogue check, saves an immutable cache. Ordinary scheduled runs restore it but do not save partial collections. A new manifest produces a new key and requires acceptance again. Do not delete a cache to conceal an acceptance failure; investigate a mismatch and invalidate only the named reviewed cache through the normal incident process when needed.
 
 Storage is at most 120 MiB per accepted manifest (four files capped at 30 MiB). Existing repository cache usage was zero before rollout. GitHub's included allowance is 10 GB per repository; unused entries expire after seven days and the default cap evicts older entries. No storage-cap increase, paid setting, new workflow or schedule is introduced. Review usage with each manifest change; do not opt into paid cache storage. References: [GitHub cache security and limits](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching), [cache administration](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manage-caches).
+
+
+## APPL Containers filing recovery — 13 December 2026
+
+Issue [119](https://github.com/anish689/OnlyIPO.Scheduler/issues/119). Scheduled staging run `49018160232` and production run `49037723756` failed in financials only: APPL returned a 9,012-byte HTML body with SHA-256 `4ce2e27d4f45914c49003dc212a3c92929bb0e66f4c8e106740864ed6a411bc8`. The public [SEBI filing](https://www.sebi.gov.in/filings/public-issues/dec-2026/appl-containers-limited-rhp_106220.html) reproduces that fingerprint and embeds the RHP, rather than being PDF bytes itself. Its PDF transfers were incomplete during local review; partial files were rejected and not hashed as accepted sources.
+
+The issuer's [published RHP](https://www.applcontainers.com/documents/investors-downloads/offer-documents/APPL_RHP_09.12.26_with_RFS.pdf), linked from its investor downloads page, is the reviewed target: 10,354,993 bytes, 598 pages, SHA-256 `5067b2f21451612b0aefb91e140ec3ab493dbb2c1ce2517f5d0bc3ced302c162`. This is an independently verified official issuer copy; byte identity with the incomplete SEBI download is not claimed. The cover identifies APPL, CIN U28129GJ2021PLC126531, RHP dated 9 December 2026. Physical PDF page 368 / printed page 364 contains the restated consolidated profit-and-loss table. Cover identity, table identity, basis, units, annual headings and exact row labels are required before extracting numbers.
+
+| Year ended 31 March | Revenue from operations (INR crore) | Profit after tax (INR crore) |
+| --- | --- | --- |
+| 2026 | 117.5638 | 15.7392 |
+| 2025 | 325.8196 | 51.9153 |
+| 2024 | 243.9414 | 26.1948 |
+
+The reviewed table uses lakhs, divided by 100 explicitly. June 2026 interim amounts, total income, pretax profit, comprehensive income and attributable-profit rows are not substitutes. Values were independently transcribed from a rendered full PDF page before running the parser. Geometry fixtures retain nearby competing rows; regression cases reject changed identity/units/year headers, missing cells, wrong URLs/checksums and other issuer identities.
+
+The mapping is exact to the provider issuer and original SEBI filing URL. It does not globally allow the issuer host, follow arbitrary HTML links, add provider-denial retries or alter last-good retention. The bounded manual audited-source task now checks five issuers and saves five checksum-verified public PDFs only after database readback. The cache manifest changes once; the previous cache is not used under the new key. Normal refreshes can then reuse the exact accepted files.
+
+Hosted acceptance is pending. Manual acceptance must precede updating the immutable production worker revision. A later natural six-partition run and watchdog result are separate evidence; this source fix does not prove missed-schedule fallback execution or resolve the historical Render/allotment incidents.

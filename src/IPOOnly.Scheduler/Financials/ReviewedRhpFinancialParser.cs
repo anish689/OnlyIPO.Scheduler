@@ -127,6 +127,28 @@ public static class ReviewedRhpFinancialParser
 
     private static readonly Profile[] Profiles =
     [
+        new("5067b2f21451612b0aefb91e140ec3ab493dbb2c1ce2517f5d0bc3ced302c162", "https://www.applcontainers.com/documents/investors-downloads/offer-documents/APPL_RHP_09.12.26_with_RFS.pdf", 598, 368, "consolidated",
+            [new(334, 407), new(408, 480), new(481, 578)], [new(729, 736), new(549, 556)], [
+            new(1, 595.44, 841.92, [
+                new(new(480, 585, 816, 823), "RED HERRING PROSPECTUS"),
+                new(new(500, 585, 807, 814), "Dated: December 9, 2026"),
+                new(new(220, 380, 710, 719), "APPL CONTAINERS LIMITED"),
+                new(new(205, 410, 698, 706), "Corporate Identity Number: U28129GJ2021PLC126531")
+            ]),
+            new(368, 595.303937, 841.889764, [
+                new(new(40, 280, 804, 811), "APPL CONTAINERS LIMITED (Formerly APPL CONTAINERS PRIVATE LIMITED)"),
+                new(new(40, 135, 797, 804), "(CIN: U28129GJ2021PLC126531)"),
+                new(new(40, 345, 789, 796), "RESTATED CONSOLIDATED STATEMENT OF PROFIT & LOSS FOR THE PERIOD ENDED 30TH JUNE 2026"),
+                new(new(440, 580, 782, 789), "(All amounts in Rs. Lakhs unless otherwise stated)"),
+                new(new(265, 333, 758, 781), "FOR THE PERIOD ENDED 30th June 2026"),
+                new(new(334, 407, 758, 781), "FOR THE YEAR ENDED 31st March 2026"),
+                new(new(408, 480, 758, 781), "FOR THE YEAR ENDED 31st March 2025"),
+                new(new(481, 578, 758, 781), "FOR THE YEAR ENDED 31st March 2024"),
+                new(new(40, 225, 729, 736), "Revenue from Operations"),
+                new(new(235, 255, 729, 736), "31"),
+                new(new(40, 225, 549, 556), "RESTATED PROFIT/(LOSS) FOR THE PERIOD")
+            ])
+        ], CroreDivisor: 100m),
         new("bb3ba8ffb64fd0e9232b48a6cca76267510e496482cf07714f8ba675e3f2caa5", "https://www.govindahnutrition.com/_files/ugd/6f66a5_7e05ef6e53a04864824de81e3ab6a755.pdf", 432, 259, "standalone",
             [new(368, 428), new(429, 490), new(491, 552)], [new(717, 725), new(349, 357)], [
             new(1, 595.32, 841.92, [

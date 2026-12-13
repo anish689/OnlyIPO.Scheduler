@@ -11,7 +11,7 @@ internal sealed class ReviewedPdfCache
     private readonly string expectedHash;
 
     internal static bool Eligible(string slug) => slug is "atomberg-technologies-limited-ipo"
-        or "social-worth-technologies-limited-ipo" or "oyo-ipo" or "govindah-nutrition-limited-ipo";
+        or "social-worth-technologies-limited-ipo" or "oyo-ipo" or "govindah-nutrition-limited-ipo" or "appl-containers-limited-ipo";
 
     internal ReviewedPdfCache(string directory, string expectedHash)
     {
