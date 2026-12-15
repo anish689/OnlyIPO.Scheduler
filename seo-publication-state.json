@@ -99,7 +99,7 @@
       "lastOutcome": "accepted"
     },
     "production": {
-      "retryAfter": "2026-12-16T14:20:37.654Z",
+      "retryAfter": "2026-12-15T14:52:15.056Z",
       "lastSuccess": {
         "version": 1,
         "environment": "production",
@@ -119,12 +119,10 @@
         },
         "deployment": "c9f59f69-5767-4996-8b86-1a0160cfcca1"
       },
-      "lastOutcome": "accepted",
-      "active": {
-        "commit": "60836a3029288bb786e79895b03b0f6da00195eb",
-        "runId": "49561230367",
-        "startedAt": "2026-12-15T14:20:37.654Z"
-      }
+      "lastOutcome": "failed",
+      "rollback": "verified",
+      "needsReview": false,
+      "lastDeployment": "674167d4-67a6-476a-907e-1c70362a4c66"
     }
   }
 }
