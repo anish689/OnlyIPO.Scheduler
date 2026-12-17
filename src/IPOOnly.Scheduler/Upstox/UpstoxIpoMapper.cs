@@ -11,12 +11,12 @@ public sealed class UpstoxIpoMapper
     private const string NotAnnounced = "NotAnnounced";
     private const string NotProvidedBySource = "NotProvidedBySource";
 
-    public IpoRecord Map(UpstoxIpoSummary summary, UpstoxIpoDetail? detail, DateTimeOffset fetchedAtUtc)
+    public IpoRecord Map(UpstoxIpoSummary summary, UpstoxIpoDetail? detail, DateTimeOffset fetchedAtUtc, string? existingBoard = null)
     {
         var name = FirstNonBlank(detail?.Name, summary.Name, summary.Symbol, summary.Id);
         var maxPrice = KnownMoney(detail?.MaximumPrice ?? summary.MaximumPrice);
         var lotSize = detail?.LotSize;
-        var marketType = MapMarketType(FirstNonBlank(detail?.IssueType, summary.IssueType));
+        var marketType = MapMarketType(FirstNonBlank(detail?.IssueType, summary.IssueType, existingBoard));
         var openDate = ParseIndianDate(detail?.Timeline?.ApplicationStartDate ?? detail?.BiddingStartDate ?? summary.BiddingStartDate);
 
         var record = new IpoRecord(

@@ -5,6 +5,16 @@ namespace IPOOnly.Scheduler.Persistence;
 
 public sealed class IpoRepository(NpgsqlDataSource dataSource)
 {
+    internal async Task<string?> MatchingBoardAsync(string slug, string name, CancellationToken token)
+    {
+        await using var command = dataSource.CreateCommand("""SELECT "CompanyName", "MarketType" FROM ipos WHERE "Slug" = @slug""");
+        command.Parameters.AddWithValue("slug", slug);
+        await using var reader = await command.ExecuteReaderAsync(token);
+        if (!await reader.ReadAsync(token) || !ReviewedIpoData.SameIssuer(name, reader.GetString(0))) return null;
+        var board = reader.GetString(1);
+        return board is "SME" or "Mainboard" ? board : null;
+    }
+
     public async Task<Guid> UpsertAsync(IpoRecord ipo, CancellationToken cancellationToken)
     {
         // A newly supplied provider slug must be reconciled before it can duplicate a reviewed issuer.

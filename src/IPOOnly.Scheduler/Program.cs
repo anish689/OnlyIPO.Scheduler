@@ -24,6 +24,11 @@ Environment.ExitCode = await JobDiagnostics.RunAsync(JobDiagnostics.JobName(args
 
 static async Task RunSchedulerAsync(string[] args)
 {
+if (args.Contains(IPOOnly.Scheduler.Subscriptions.StagingClose.Command))
+{
+    Environment.ExitCode = await IPOOnly.Scheduler.Subscriptions.StagingClose.RunAsync(args);
+    return;
+}
 if (args.Contains(IPOOnly.Scheduler.DataQuality.ReviewedDataReadback.Mode))
 {
     IPOOnly.Scheduler.DataQuality.ReviewedDataReadback.ValidateInvocation(args,
