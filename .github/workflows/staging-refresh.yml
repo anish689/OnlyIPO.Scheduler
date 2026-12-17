@@ -97,6 +97,7 @@ jobs:
         shell: bash
         env:
           DOTNET_ENVIRONMENT: Staging
+          Scheduler__IsolateIssuerFailures: ${{ matrix.status == 'open' || matrix.status == 'upcoming' || matrix.status == 'closed' }}
           ConnectionStrings__IPOOnlyDatabase: ${{ secrets.STAGING_DATABASE_CONNECTION }}
           Upstox__AnalyticsToken: ${{ secrets.STAGING_UPSTOX_TOKEN }}
           DocumentEnrichment__Enabled: 'false'

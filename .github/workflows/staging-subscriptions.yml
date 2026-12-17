@@ -1,0 +1,41 @@
+name: Staging subscription close
+on:
+  workflow_dispatch:
+  schedule:
+    # 18:11 IST and one recovery check at 21:23 IST. No extra traffic to the application.
+    - cron: '41 12 * * 1-5'
+    - cron: '53 15 * * 1-5'
+permissions:
+  contents: read
+concurrency:
+  group: onlyipo-staging-subscriptions
+  cancel-in-progress: false
+jobs:
+  close:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.STAGING_SCHEDULER_ENABLED == 'true')
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet publish src/IPOOnly.Scheduler/IPOOnly.Scheduler.csproj -c Release -o out
+      - name: Prepare verified Supabase CA
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 \
+            --connect-timeout 15 --max-time 60 \
+            https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt \
+            --output /tmp/onlyipo-supabase-ca.crt
+          echo '700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7  /tmp/onlyipo-supabase-ca.crt' | sha256sum --check --status
+          openssl x509 -in /tmp/onlyipo-supabase-ca.crt -noout -checkend 86400
+      - name: Collect and verify dated subscription snapshots
+        env:
+          DOTNET_ENVIRONMENT: Staging
+          ConnectionStrings__IPOOnlyDatabase: ${{ secrets.STAGING_DATABASE_CONNECTION }}
+        run: dotnet out/IPOOnly.Scheduler.dll --staging-subscriptions

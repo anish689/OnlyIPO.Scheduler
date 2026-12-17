@@ -23,6 +23,8 @@ public sealed class IpoSyncService(
         var fetchedAt = DateTimeOffset.UtcNow;
         var fetched = 0;
         var upserted = 0;
+        var errors = 0;
+        var isolate = options.Value.IsolateIssuerFailures && Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") == "Staging";
 
         foreach (var status in options.Value.Statuses.Distinct(StringComparer.OrdinalIgnoreCase))
         {
@@ -45,35 +47,62 @@ public sealed class IpoSyncService(
 
                 foreach (var summary in summaries.Where(x => !string.IsNullOrWhiteSpace(x.Id)))
                 {
-                    var detail = await client.GetIpoDetailAsync(summary.Id, cancellationToken);
-                    var record = mapper.Map(summary, detail.Payload.Data, fetchedAt);
-
-                    var ipoId = await repository.UpsertAsync(record, cancellationToken);
-                    await repository.UpsertSourceSnapshotAsync(
-                        SourceSnapshot(
-                            ipoId,
-                            summary.Id,
-                            detail.SourceEndpoint,
-                            detail.RawJson,
-                            fetchedAt),
-                        cancellationToken);
-                    var reviewed = ReviewedIpoData.Snapshot(ipoId, record);
-                    if (reviewed is not null)
+                    var stage = "detail";
+                    try
                     {
-                        await repository.UpsertSourceSnapshotAsync(reviewed, cancellationToken);
-                        logger.LogInformation("Reviewed IPO fields applied for {Slug}; ledger {Version}.", record.Slug, ReviewedIpoData.Data.Version);
+                        var detail = await client.GetIpoDetailAsync(summary.Id, cancellationToken);
+                        stage = "map";
+                        var data = detail.Payload.Data;
+                        if (isolate && data is null) throw new InvalidDataException("Missing IPO details.");
+                        string? priorBoard = null;
+                        if (isolate && string.IsNullOrWhiteSpace(data?.IssueType) && string.IsNullOrWhiteSpace(summary.IssueType))
+                        {
+                            stage = "board";
+                            priorBoard = await repository.MatchingBoardAsync(summary.Id, data?.Name ?? summary.Name, cancellationToken);
+                            if (priorBoard == null) throw new InvalidDataException("Unknown market.");
+                        }
+                        var record = mapper.Map(summary, data, fetchedAt, priorBoard);
+                        stage = "upsert";
+
+                        var ipoId = await repository.UpsertAsync(record, cancellationToken);
+                        stage = "source";
+                        await repository.UpsertSourceSnapshotAsync(
+                            SourceSnapshot(
+                                ipoId,
+                                summary.Id,
+                                detail.SourceEndpoint,
+                                detail.RawJson,
+                                fetchedAt),
+                            cancellationToken);
+                        var reviewed = ReviewedIpoData.Snapshot(ipoId, record);
+                        if (reviewed is not null)
+                        {
+                            await repository.UpsertSourceSnapshotAsync(reviewed, cancellationToken);
+                            logger.LogInformation("Reviewed IPO fields applied for {Slug}; ledger {Version}.", record.Slug, ReviewedIpoData.Data.Version);
+                        }
+                        stage = "timeline";
+                        await repository.ReplaceTimelineEventsAsync(ipoId, mapper.MapTimeline(record, fetchedAt), cancellationToken);
+                        stage = "documents";
+                        var documents = mapper.MapDocuments(record, fetchedAt);
+                        await repository.ReplaceDocumentsAsync(ipoId, documents, cancellationToken);
+                        await documentEnrichmentService.EnrichAsync(ipoId, documents, fetchedAt, cancellationToken);
+                        stage = "financials";
+                        await financialEnrichmentService.EnrichAsync(ipoId, summary, detail.Payload.Data, cancellationToken);
+                        stage = "subscription";
+                        await repository.InsertSubscriptionSnapshotsAsync(
+                            ipoId,
+                            mapper.MapSubscriptionSnapshots(record, fetchedAt),
+                            cancellationToken);
+                        fetched++;
+                        upserted++;
                     }
-                    await repository.ReplaceTimelineEventsAsync(ipoId, mapper.MapTimeline(record, fetchedAt), cancellationToken);
-                    var documents = mapper.MapDocuments(record, fetchedAt);
-                    await repository.ReplaceDocumentsAsync(ipoId, documents, cancellationToken);
-                    await documentEnrichmentService.EnrichAsync(ipoId, documents, fetchedAt, cancellationToken);
-                    await financialEnrichmentService.EnrichAsync(ipoId, summary, detail.Payload.Data, cancellationToken);
-                    await repository.InsertSubscriptionSnapshotsAsync(
-                        ipoId,
-                        mapper.MapSubscriptionSnapshots(record, fetchedAt),
-                        cancellationToken);
-                    fetched++;
-                    upserted++;
+                    catch (Exception error) when (isolate && CanIsolate(error) && !cancellationToken.IsCancellationRequested)
+                    {
+                        // A malformed issuer must not starve later issues or mark a partial run healthy.
+                        errors++;
+                        logger.LogError("Issuer refresh failed Partition={Partition} Page={Page} Slug={Slug} Step={Step} Error={Error}",
+                            status, pageNumber, PublicSlug(summary.Id), stage, error.GetType().Name);
+                    }
                 }
 
                 hasNextPage = page.Payload.MetaData?.Page is { } metadata
@@ -102,9 +131,22 @@ public sealed class IpoSyncService(
             logger.LogInformation("Reviewed catalogue supplement applied for {Slug}; ledger {Version}.", record.Slug, ReviewedIpoData.Data.Version);
         }
 
+        if (errors != 0)
+        {
+            logger.LogError("Incomplete IPO refresh Saved={Saved} Failed={Failed}", upserted, errors);
+            throw new InvalidDataException("Incomplete IPO refresh.");
+        }
         logger.LogInformation("IPO sync complete. Fetched {FetchedCount}, upserted {UpsertedCount}.", fetched, upserted);
         return new IpoSyncResult(fetched, upserted);
     }
+
+    internal static bool CanIsolate(Exception error) => error is InvalidOperationException or InvalidDataException
+        or System.Text.Json.JsonException or FormatException or OverflowException
+        or HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound or System.Net.HttpStatusCode.Gone };
+
+    internal static string PublicSlug(string? value) =>
+        value is { Length: > 0 and <= 120 } && System.Text.RegularExpressions.Regex.IsMatch(value, @"\A[a-z0-9-]+-ipo\z")
+            ? value : "unavailable";
 
     private static IpoSourceSnapshotRecord SourceSnapshot(
         Guid? ipoId,

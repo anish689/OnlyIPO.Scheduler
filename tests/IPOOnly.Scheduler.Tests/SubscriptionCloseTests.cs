@@ -1,0 +1,115 @@
+using System.Text.Json;
+using IPOOnly.Scheduler.Subscriptions;
+using IPOOnly.Scheduler.Upstox;
+using Npgsql;
+
+namespace IPOOnly.Scheduler.Tests;
+
+public sealed class SubscriptionCloseTests
+{
+    private static readonly DateOnly Day = new(2026,12,17);
+    private static readonly Offer Sample = new(Guid.NewGuid(), "example-limited-ipo", "Example IPO", "Mainboard", Day, Day.AddDays(2), 35);
+    private const string Data = """
+        {"source":"nse","name":"Example Limited","board":"mainboard","as_of":"2026-12-17T11:30:00Z","basis":"exact",
+        "total_times":0.8,"total_bid":80,"total_offered":100,"categories":{"QIB":{"times":0},"NII":{"times":1.46},"RII":{"times":0.85}}}
+        """;
+    private static Reading? Parse(string payload) => SubscriptionFeed.FromMarkets(Sample, JsonSerializer.Deserialize<JsonElement>(payload));
+
+    [Fact]
+    public void After_close_uses_source_time_and_preserves_zero()
+    {
+        var reading = Parse(Data)!;
+        Assert.Equal(0m, reading.Qib);
+        Assert.True(reading.AfterClose);
+        Assert.False((reading with { AsOf = reading.AsOf.AddSeconds(-1) }).AfterClose);
+        Assert.True(reading.Valid(Sample, Day, reading.AsOf));
+        Assert.False(reading.Valid(Sample, Day.AddDays(1), reading.AsOf));
+        Assert.False(reading.Valid(Sample, Day, reading.AsOf.AddSeconds(-1)));
+        Assert.False((reading with { Qib = null }).Valid(Sample, Day, reading.AsOf));
+        Assert.False((reading with { Nii = -1 }).Valid(Sample, Day, reading.AsOf));
+    }
+
+    [Theory]
+    [InlineData("Example", "Other")]
+    [InlineData("mainboard","sme")]
+    [InlineData("exact","lower_bound")]
+    [InlineData("exact","bids_only")]
+    [InlineData("0.8","0.5")]
+    [InlineData("RII","undefined")]
+    [InlineData("11:30:00Z","11:30:00")]
+    public void Reject_incomplete_or_ambiguous_books(string from, string to) => Assert.Null(Parse(Data.Replace(from,to)));
+
+    [Fact]
+    public void Fallback_requires_matching_dates_lot_and_issuer_and_exact_judgement_on_qib()
+    {
+        var payload = JsonSerializer.Deserialize<JsonElement>("""
+        {"ipo":{"name":"Example","slug":"example","board":"mainboard","open_date":"2026-12-17","close_date":"2026-12-19","lot_size_shares":35},
+         "subscription_last_updated":"2026-12-17T13:00:00Z",
+         "subscription_by_day":[{"date":"2026-12-17","total_times":1.5,"qib_times":1.65,"nii_times":1.45,"retail_times":1.45}]}
+        """);
+        var result = SubscriptionFeed.FromList(Sample, payload, "example", Day);
+        Assert.Equal(1.65m,result!.Qib);
+        Assert.Null(SubscriptionFeed.FromList(Sample with { Lot = 100 }, payload, "example", Day));
+        Assert.Null(SubscriptionFeed.FromList(Sample with { Company = "Other" }, payload, "example", Day));
+        Assert.Null(SubscriptionFeed.FromList(Sample, payload, "example", Day.AddDays(1)));
+        var meta = Sample with { Board="SME", Slug="meta-tech-ventures-limited-ipo", Open=Day.AddDays(-2), Close=Day };
+        Assert.True((result with { Qib = null }).Valid(meta, Day, result.AsOf));
+        Assert.False((result with { Qib = null }).Valid(meta with { Slug="other-ipo" },Day,result.AsOf));
+    }
+
+    [Fact]
+    public void Isolate_bad_rows_only_and_do_not_log_arbitrary_input()
+    {
+        Assert.True(IpoSyncService.CanIsolate(new InvalidOperationException()));
+        Assert.False(IpoSyncService.CanIsolate(new HttpRequestException("slow", null, System.Net.HttpStatusCode.TooManyRequests)));
+        Assert.False(IpoSyncService.CanIsolate(new OperationCanceledException()));
+        Assert.Equal("unavailable", IpoSyncService.PublicSlug("test-ipo?token=redacted"));
+        var summary = new UpstoxIpoSummary { Id="example-ipo", Name="Example IPO" };
+        Assert.Throws<InvalidOperationException>(() => new UpstoxIpoMapper().Map(summary,null,DateTimeOffset.UtcNow));
+        Assert.Equal("SME",new UpstoxIpoMapper().Map(summary,null,DateTimeOffset.UtcNow,"SME").MarketType);
+    }
+
+    [PostgreSqlFact]
+    public async Task Closed_today_is_verified_when_another_issuer_fails_and_replays_are_idempotent()
+    {
+        var settings = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("ONLYIPO_TEST_DATABASE")) { MaxPoolSize = 1, NoResetOnClose = true };
+        await using var db = NpgsqlDataSource.Create(settings.ConnectionString);
+        var day = Reading.Day(DateTimeOffset.UtcNow).AddDays(-1);
+        var utc = new DateTimeOffset(day.ToDateTime(new TimeOnly(12,0)),TimeSpan.Zero);
+        await using var setup = db.CreateCommand("""
+          CREATE TEMP TABLE ipos ("Id" uuid,"Slug" text,"CompanyName" text,"MarketType" text,"OpenDate" timestamptz,"CloseDate" timestamptz,"LotSize" int,"Status" text);
+          INSERT INTO ipos VALUES
+            (gen_random_uuid(),'bad-ipo','Bad','Mainboard',@utc,@utc,35,'Open'),
+            (@id,'example-limited-ipo','Example IPO','Mainboard',@utc,@utc,35,'Closed'),
+            (gen_random_uuid(),'ignored-ipo','Ignored','SME',@utc,@utc,35,'Withdrawn');
+          CREATE TEMP TABLE "IpoSubscriptionSnapshots" ("Id" uuid,"IpoId" uuid,"InvestorCategory" text,"SubscriptionTimes" numeric(10,2),"AvailabilityStatus" text,"SourceName" text,"SourceUpdatedAt" timestamptz,"CapturedAtUtc" timestamptz);
+          """);
+        setup.Parameters.AddWithValue("utc",utc);
+        setup.Parameters.AddWithValue("id",Sample.Id);
+        await setup.ExecuteNonQueryAsync();
+        using var http = new HttpClient(new FakeFeed(day));
+        List<string> log = [];
+        for (int i=0;i<2;i++)
+            Assert.Equal(1,await StagingClose.Refresh(db,http,day,log.Add,default));
+        Assert.Contains(log,x=>x.Contains("verified=1 eligible=2 gaps=1"));
+        var issue = Sample with { Open=day, Close=day };
+        await StagingClose.Store(db,issue,new Reading(SubscriptionFeed.List,utc.AddHours(-1),1,1,1,1),default);
+        await using var read = db.CreateCommand("""SELECT COUNT(*) FROM "IpoSubscriptionSnapshots" """);
+        Assert.Equal(4L, (long)(await read.ExecuteScalarAsync())!);
+    }
+
+    private sealed class FakeFeed(DateOnly day) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Assert.Null(request.Headers.Authorization);
+            var json = request.RequestUri!.AbsolutePath switch
+            {
+                "/api/v1/subscription/index.json" => """{"issues":[{"name":"Example Limited","board":"mainboard","path":"/api/v1/subscription/EXAMPLE.json"}]}""",
+                "/api/v1/subscription/EXAMPLE.json" => Data.Replace("2026-12-17",day.ToString("yyyy-MM-dd")),
+                _ => "invalid"
+            };
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content=new StringContent(json) });
+        }
+    }
+}

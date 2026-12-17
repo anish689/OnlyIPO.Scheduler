@@ -6,6 +6,7 @@ public sealed class SchedulerOptions
 
     // Defaults live in appsettings.json; binding appends to a prepopulated array.
     public string[] Statuses { get; init; } = [];
+    public bool IsolateIssuerFailures { get; init; }
     public int PageSize { get; init; } = 30;
     public int SyncIntervalMinutes { get; init; } = 10;
     public int JitterMaxSeconds { get; init; } = 45;
