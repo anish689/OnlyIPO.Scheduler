@@ -81,6 +81,10 @@ internal sealed class SubscriptionFeed(HttpClient http, Action<string> report)
             Math.Abs(row.Number("total_bid")!.Value / row.Number("total_offered")!.Value - total) > 0.005m)
             return null;
         var cats = row.Field("categories");
+        if (issue.Board == "SME" && row.Text("source") == "nse" &&
+            cats.Field("RII").Number("times") == null && cats.Field("QIB").Number("times") == null &&
+            cats.Field("NII").Number("times") == null)
+            return ReviewedReservations.Calculate(issue, row, at, total);
         return cats.Field("NII").Number("times") is { } nii && cats.Field("RII").Number("times") is { } retail
             ? new Reading(Markets, at, total, cats.Field("QIB").Number("times"), nii, retail) : null;
     }
@@ -117,7 +121,8 @@ internal sealed class SubscriptionFeed(HttpClient http, Action<string> report)
             await Fetch(List, "/data/ipos/" + slug + ".json", token) is { } doc &&
             FromList(issue, doc, slug, day) is { } fallback && fallback.Valid(issue, day, now) &&
             (best is null || fallback.AsOf > best.AsOf)) best = fallback;
-        return best;
+        var reviewed = ReviewedReservations.LastDatedBook(issue, day);
+        return reviewed != null && reviewed.Valid(issue, day, now) && (best == null || reviewed.AsOf > best.AsOf) ? reviewed : best;
     }
 }
 

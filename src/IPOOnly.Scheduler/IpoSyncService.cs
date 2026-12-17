@@ -47,6 +47,11 @@ public sealed class IpoSyncService(
 
                 foreach (var summary in summaries.Where(x => !string.IsNullOrWhiteSpace(x.Id)))
                 {
+                    if (isolate && IsTrustUnit(summary.Id))
+                    {
+                        logger.LogInformation("Excluded trust units from equity refresh Slug={Slug}", PublicSlug(summary.Id));
+                        continue;
+                    }
                     var stage = "detail";
                     try
                     {
@@ -139,6 +144,9 @@ public sealed class IpoSyncService(
         logger.LogInformation("IPO sync complete. Fetched {FetchedCount}, upserted {UpsertedCount}.", fetched, upserted);
         return new IpoSyncResult(fetched, upserted);
     }
+
+    // NDR's public conversion issues trust units, not a Mainboard or SME equity IPO.
+    internal static bool IsTrustUnit(string id) => id == "ndr-invit-trust-ipo";
 
     internal static bool CanIsolate(Exception error) => error is InvalidOperationException or InvalidDataException
         or System.Text.Json.JsonException or FormatException or OverflowException

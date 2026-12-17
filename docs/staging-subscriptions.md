@@ -16,3 +16,11 @@ The weekday 18:11 IST run and the 21:23 recovery check are best effort. GitHub c
 Staging open, upcoming and closed refreshes isolate malformed records, report the step and safe public slug, continue later issuers and fail the partition if incomplete. If issue type is missing, only an existing exact slug and matching company may supply a previous known board. Cancellation, rate limiting, authentication and database failures propagate. No partial success is reported as recovery.
 
 Rollback by disabling the staging subscription workflow, reverting the staging isolation flag and restoring the preceding web build. The older app ignores the additional history. Retain evidence and never reset the main refresh watchdog to hide a failure.
+
+## Reviewed exceptions, 17 December 2026
+
+[NDR's announcement](https://www.ndrinvit.com/investor-centre/unit-information/units-issue) identifies a conversion to publicly listed trust units. Stage excludes that precise non-equity instrument before mapping. Unclassified issuers still produce an error.
+
+For [Alps](https://www.ipoji.com/ipo/alps-digital-devices-ipo), [Dasra](https://www.ipochamp.com/ipo/dasra-healthcare-ipo/subscription-status) and [Harit](https://www.ipochamp.com/ipo/harit-industries-ipo/subscription-status), ipos.markets reports actual category bid shares without multiples. Divide only those reconciled category bids by the reviewed investor share counts for the exact issue, lot and symbol. The overall figure uses the feed's own offer basis, which can include market-maker shares. A new issue needs its own verified terms if the feed omits the multiples.
+
+[The IPO List (theipolist.in) — Paptech](https://theipolist.in/ipo-details/paptech-corp) and [The IPO List (theipolist.in) — Meta Tech](https://theipolist.in/ipo-details/meta-tech-ventures) supplied dated snapshots with pre-close observation times. Retain them as delayed unless superseded. Their presence alone cannot satisfy the closing check.
