@@ -6,6 +6,14 @@ namespace IPOOnly.Scheduler.Subscriptions;
 internal static class StagingClose
 {
     internal const string Command = "--staging-subscriptions";
+    internal static DateOnly TargetDay(DateTimeOffset clock, bool manual)
+    {
+        var local = clock.ToOffset(Reading.India);
+        // Restrict an operator recovery to the last close. No arbitrary dates or intraday validation.
+        if (!manual && local.Hour is >= 9 and < 17) throw new InvalidOperationException("Outside close window.");
+        return Reading.Day(local.Hour < 17 ? local.AddDays(-1) : local);
+    }
+
     internal static async Task<int> RunAsync(string[] args)
     {
         if (args is not [Command] || Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") != "Staging" ||
@@ -18,10 +26,7 @@ internal static class StagingClose
         await using var db = NpgsqlDataSource.Create(connection!);
         using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
             { Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = 4_000_000 };
-        var now = DateTimeOffset.UtcNow.ToOffset(Reading.India);
-        // A delayed run before the next morning still checks yesterday's closed book.
-        if (now.Hour is >= 9 and < 17) throw new InvalidOperationException("Outside close window.");
-        var day = Reading.Day(now.Hour < 9 ? now.AddDays(-1) : now);
+        var day = TargetDay(DateTimeOffset.UtcNow, Environment.GetEnvironmentVariable("GITHUB_EVENT_NAME") == "workflow_dispatch");
         return await Refresh(db, http, day, Console.WriteLine, limit.Token);
     }
 

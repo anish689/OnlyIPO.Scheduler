@@ -19,6 +19,7 @@
   <ItemGroup>
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="DataQuality/reviewed-ipo-data.json" />
+    <EmbeddedResource Include="Subscriptions/reviewed-close-20261217.json" />
     <InternalsVisibleTo Include="IPOOnly.Scheduler.Tests" />
   </ItemGroup>
 

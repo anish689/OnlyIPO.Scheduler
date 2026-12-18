@@ -69,6 +69,54 @@ public sealed class SubscriptionCloseTests
         Assert.Equal("SME",new UpstoxIpoMapper().Map(summary,null,DateTimeOffset.UtcNow,"SME").MarketType);
     }
 
+    [Fact]
+    public void Reconcile_exact_issuer_and_reject_invalid_category_sums_or_offers()
+    {
+        var issue = Sample with { Slug="harit-industries-limited-ipo", Board="SME", Company="Harit Industries IPO", Lot=1200, Close=Day.AddDays(4) };
+        const string text = """
+            {"symbol":"HARITIND","name":"Harit Industries Limited","board":"sme","source":"nse","basis":"exact",
+            "as_of":"2026-12-17T12:19:26Z","total_times":1.19,"total_bid":7327200,"total_offered":6139200,
+            "categories":{"QIB":{"bid":698400},"NII":{"bid":6278400},"RII":{"bid":350400}}}
+            """;
+        var row = JsonSerializer.Deserialize<JsonElement>(text);
+        var snapshot = SubscriptionFeed.FromMarkets(issue,row)!;
+        Assert.Equal(12.93m, Math.Round(snapshot.Qib!.Value,2));
+        Assert.Equal(4.53m, Math.Round(snapshot.Nii,2));
+        Assert.Equal(.09m, Math.Round(snapshot.Retail,2));
+        Assert.Null(SubscriptionFeed.FromMarkets(issue with { Lot=500 },row));
+        Assert.Null(SubscriptionFeed.FromMarkets(issue, JsonSerializer.Deserialize<JsonElement>(text.Replace("350400","350401"))));
+        Assert.True(IpoSyncService.IsTrustUnit("ndr-invit-trust-ipo"));
+        Assert.False(IpoSyncService.IsTrustUnit("another-trust-ipo"));
+        Assert.Equal(snapshot, ReviewedReservations.LastDatedBook(issue, Day));
+        Assert.Null(ReviewedReservations.LastDatedBook(issue with { Lot=500 }, Day));
+    }
+
+    [Fact]
+    public void Recovery_reads_only_the_last_close_and_keeps_schedule_guard()
+    {
+        var noon = new DateTimeOffset(2026,12,18,12,0,0, Reading.India);
+        Assert.Equal(Day, StagingClose.TargetDay(noon.ToUniversalTime(), true));
+        Assert.Equal(Day, StagingClose.TargetDay(noon.AddHours(-4), false));
+        Assert.Throws<InvalidOperationException>(() => StagingClose.TargetDay(noon, false));
+        Assert.Equal(Day, StagingClose.TargetDay(noon.AddHours(5).AddSeconds(-1), true));
+        Assert.Equal(Day.AddDays(1), StagingClose.TargetDay(noon.AddHours(5), true));
+    }
+
+    [Fact]
+    public void Recovery_keeps_the_exact_published_batch_for_only_the_matching_SME()
+    {
+        var pap = Sample with { Slug="paptech-corp-limited-ipo", Company="Paptech Corp IPO", Board="SME",
+            Lot=1200, Open=Day.AddDays(-2), Close=Day };
+        Assert.Equal(new Reading(SubscriptionFeed.List, new(2026,12,17,11,35,8,TimeSpan.Zero), 1.14m,1.06m,1.97m,.33m),
+            ReviewedReservations.LastDatedBook(pap,Day));
+        Assert.Null(ReviewedReservations.LastDatedBook(pap,Day.AddDays(1)));
+        Assert.Null(ReviewedReservations.LastDatedBook(pap with { Company="Different IPO" },Day));
+        Assert.Null(ReviewedReservations.LastDatedBook(pap with { Close=Day.AddDays(1) },Day));
+        var meta = pap with { Slug="meta-tech-ventures-limited-ipo", Company="Meta Tech Ventures", Lot=1600 };
+        Assert.Equal(new Reading(SubscriptionFeed.List, new(2026,12,17,15,28,7,TimeSpan.Zero),64.57m,null,58.70m,70.44m),
+            ReviewedReservations.LastDatedBook(meta,Day));
+    }
+
     [PostgreSqlFact]
     public async Task Closed_today_is_verified_when_another_issuer_fails_and_replays_are_idempotent()
     {
