@@ -25,19 +25,25 @@ internal static class ReviewedReservations
         return new Reading(SubscriptionFeed.Markets, at, total, q / terms.Qib, n / terms.Nii, r / terms.Individual);
     }
 
-    // Independently obtained, attributed public files. The source had not refreshed after 17:00.
-    // Never advance the timestamp on replay. A complete post-close feed always wins.
+    // Dated source extracts for a missed staging close. Always use the same validators
+    // as the network path, including identity, board, lot and QIB applicability.
+    private static readonly Lazy<JsonElement> Archive = new(() =>
+    {
+        using var stream = typeof(ReviewedReservations).Assembly.GetManifestResourceStream(
+            "IPOOnly.Scheduler.Subscriptions.reviewed-close-20261217.json")
+            ?? throw new InvalidDataException("Reviewed subscription file missing.");
+        return JsonSerializer.Deserialize<JsonElement>(stream);
+    });
+
     internal static Reading? LastDatedBook(Offer issue, DateOnly day)
     {
-        if (day != new DateOnly(2026,12,17) || issue.Open != new DateOnly(2026,12,15) || issue.Close != day ||
-            issue.Board != "SME") return null;
-        return issue switch
-        {
-            { Slug: "meta-tech-ventures-limited-ipo", Lot: 1600 } =>
-                new(SubscriptionFeed.List, new(2026,12,17,11,13,5,TimeSpan.Zero), 63.77m, null, 58.52m, 69m),
-            { Slug: "paptech-corp-limited-ipo", Lot: 1200 } =>
-                new(SubscriptionFeed.List, new(2026,12,17,11,13,6,TimeSpan.Zero), 1.13m, 1.06m, 1.96m, .32m),
-            _ => null
-        };
+        if (day != new DateOnly(2026,12,17) || issue.Board != "SME" ||
+            !Archive.Value.TryGetProperty(issue.Slug, out var row)) return null;
+
+        var data = row.Field("observation");
+        var sample = Offers.ContainsKey(issue.Slug)
+            ? SubscriptionFeed.FromMarkets(issue, data)
+            : SubscriptionFeed.FromList(issue, data, issue.Slug[..^"-limited-ipo".Length], day);
+        return sample is { AfterClose: true } && sample.Valid(issue, day, DateTimeOffset.UtcNow) ? sample : null;
     }
 }

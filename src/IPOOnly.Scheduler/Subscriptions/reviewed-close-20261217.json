@@ -1,0 +1,132 @@
+{
+  "alps-digital-devices-limited-ipo": {
+    "sourceUrl": "https://ipos.markets/api/v1/subscription/ADD.json",
+    "fileSha256": "ffd2b359a5db2040a777f00d1043d6bf98928d0cb08ec7c6a66a09c0efb328e1",
+    "observation": {
+      "symbol": "ADD",
+      "name": "Alps Digital Devices Limited",
+      "board": "sme",
+      "source": "nse",
+      "basis": "exact",
+      "as_of": "2026-12-17T12:18:44Z",
+      "total_bid": 70405200,
+      "total_offered": 3445200,
+      "total_times": 20.44,
+      "categories": {
+        "QIB": {
+          "bid": 22599600
+        },
+        "NII": {
+          "bid": 23596800
+        },
+        "RII": {
+          "bid": 24208800
+        }
+      }
+    }
+  },
+  "dasra-healthcare-limited-ipo": {
+    "sourceUrl": "https://ipos.markets/api/v1/subscription/DASRA.json",
+    "fileSha256": "5da11f4fb50d927fe49bbfc24fc3db89d00aef51b6d1fbdd342a9196a7d03627",
+    "observation": {
+      "symbol": "DASRA",
+      "name": "Dasra Healthcare Limited",
+      "board": "sme",
+      "source": "nse",
+      "basis": "exact",
+      "as_of": "2026-12-17T13:15:33Z",
+      "total_bid": 7800000,
+      "total_offered": 3750000,
+      "total_times": 2.08,
+      "categories": {
+        "QIB": {
+          "bid": 142200
+        },
+        "NII": {
+          "bid": 2196600
+        },
+        "RII": {
+          "bid": 5461200
+        }
+      }
+    }
+  },
+  "harit-industries-limited-ipo": {
+    "sourceUrl": "https://ipos.markets/api/v1/subscription/HARITIND.json",
+    "fileSha256": "e469046360eb03475c041b3a803b3c1312245527ff26721039bd87c402a47dee",
+    "observation": {
+      "symbol": "HARITIND",
+      "name": "Harit Industries Limited",
+      "board": "sme",
+      "source": "nse",
+      "basis": "exact",
+      "as_of": "2026-12-17T12:19:26Z",
+      "total_bid": 7327200,
+      "total_offered": 6139200,
+      "total_times": 1.19,
+      "categories": {
+        "QIB": {
+          "bid": 698400
+        },
+        "NII": {
+          "bid": 6278400
+        },
+        "RII": {
+          "bid": 350400
+        }
+      }
+    }
+  },
+  "meta-tech-ventures-limited-ipo": {
+    "sourceUrl": "https://theipolist.in/data/ipos/meta-tech-ventures.json",
+    "fileSha256": "90e1752cd84a41315dd2811db077705dd6544e613da9c3eb8f22bfdcd0a322e9",
+    "observation": {
+      "page": "https://theipolist.in/ipo-details/meta-tech-ventures",
+      "cite_as": "The IPO List (theipolist.in)",
+      "subscription_last_updated": "2026-12-17T15:28:07Z",
+      "ipo": {
+        "slug": "meta-tech-ventures",
+        "name": "Meta Tech Ventures",
+        "board": "sme",
+        "open_date": "2026-12-15",
+        "close_date": "2026-12-17",
+        "lot_size_shares": 1600
+      },
+      "subscription_by_day": [
+        {
+          "date": "2026-12-17",
+          "total_times": 64.57,
+          "retail_times": 70.44,
+          "qib_times": null,
+          "nii_times": 58.7
+        }
+      ]
+    }
+  },
+  "paptech-corp-limited-ipo": {
+    "sourceUrl": "https://theipolist.in/data/ipos/paptech-corp.json",
+    "fileSha256": "bcf0bd46a9e18b5716a2533462f021500f54aaa8c619f42c40db6b5019bcc860",
+    "observation": {
+      "page": "https://theipolist.in/ipo-details/paptech-corp",
+      "cite_as": "The IPO List (theipolist.in)",
+      "subscription_last_updated": "2026-12-17T11:35:08Z",
+      "ipo": {
+        "slug": "paptech-corp",
+        "name": "Paptech Corp",
+        "board": "sme",
+        "open_date": "2026-12-15",
+        "close_date": "2026-12-17",
+        "lot_size_shares": 1200
+      },
+      "subscription_by_day": [
+        {
+          "date": "2026-12-17",
+          "total_times": 1.14,
+          "retail_times": 0.33,
+          "qib_times": 1.06,
+          "nii_times": 1.97
+        }
+      ]
+    }
+  }
+}
