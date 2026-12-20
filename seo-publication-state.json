@@ -184,7 +184,7 @@
   ],
   "environments": {
     "staging": {
-      "retryAfter": "2026-12-21T12:45:02.784Z",
+      "retryAfter": "2026-12-20T13:15:38.075Z",
       "lastSuccess": {
         "version": 1,
         "environment": "staging",
@@ -205,14 +205,9 @@
         "deployment": "6e604f6e-6c37-416e-92b6-bd3987d0de21"
       },
       "lastOutcome": "failed",
-      "rollback": "verified",
+      "rollback": "not-needed",
       "needsReview": false,
-      "lastDeployment": "6c6857cd-fbb9-4fdf-9a32-ad5ce64fc5d8",
-      "active": {
-        "commit": "60836a3029288bb786e79895b03b0f6da00195eb",
-        "runId": "50626833945",
-        "startedAt": "2026-12-20T12:45:02.784Z"
-      }
+      "lastDeployment": "282e3e6e-2447-49d3-b239-d66c7cbfe2c6"
     },
     "production": {
       "retryAfter": "2026-12-19T12:41:43.205Z",
