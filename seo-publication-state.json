@@ -303,35 +303,27 @@
       "lastOutcome": "accepted"
     },
     "production": {
-      "retryAfter": "2026-12-25T23:12:06.527Z",
+      "retryAfter": "2026-12-24T23:13:42.245Z",
       "lastSuccess": {
         "version": 1,
         "environment": "production",
         "commit": "60836a3029288bb786e79895b03b0f6da00195eb",
-        "runId": "51462895762",
-        "leaseUntil": "2026-12-23T23:50:40.219Z",
-        "capturedAt": "2026-12-23T23:26:35.005Z",
-        "validUntil": "2026-12-24T18:30:00.000Z",
-        "businessDate": "2026-12-24",
-        "sourceUpdatedAt": "2026-12-23T21:20:24.523333+00:00",
+        "runId": "51683975743",
+        "leaseUntil": "2026-12-24T23:37:07.572Z",
+        "capturedAt": "2026-12-24T23:13:04.174Z",
+        "validUntil": "2026-12-25T18:30:00.000Z",
+        "businessDate": "2026-12-25",
+        "sourceUpdatedAt": "2026-12-24T21:19:45.599204+00:00",
         "indexable": false,
         "counts": {
-          "openPages": 4,
+          "openPages": 0,
           "upcomingPages": 26,
-          "listedPages": 38,
-          "allotmentPages": 46
+          "listedPages": 43,
+          "allotmentPages": 44
         },
-        "deployment": "8d7b5bb3-cc75-4083-ab39-13091800daa8"
+        "deployment": "8e98db30-e974-4a17-865b-3eb824932995"
       },
-      "lastOutcome": "failed",
-      "rollback": "verified",
-      "needsReview": false,
-      "lastDeployment": "ea1960f3-cc7e-49df-a0d8-e65bc124cd14",
-      "active": {
-        "commit": "60836a3029288bb786e79895b03b0f6da00195eb",
-        "runId": "51683975743",
-        "startedAt": "2026-12-24T23:12:06.527Z"
-      }
+      "lastOutcome": "accepted"
     }
   }
 }
