@@ -39,8 +39,8 @@ export function captureResult(logs, environment, runId) {
   }
   return null; // Preserve the full reservation if build logs are missing/truncated.
 }
-export function canReuse(manifest, environment, commit, now=Date.now()) {
-  return manifest?.environment===environment && manifest.commit===commit && manifest.indexable===false &&
+export function canReuse(manifest, environment, commit, now=Date.now(), indexable=false) {
+  return manifest?.environment===environment && manifest.commit===commit && manifest.indexable===indexable &&
     Date.parse(manifest.capturedAt)<=now+60_000 && Date.parse(manifest.capturedAt)>now-6*3_600_000 && Date.parse(manifest.validUntil)>now+60*60_000 &&
     Date.parse(manifest.sourceUpdatedAt)>now-36*3_600_000 && Date.parse(manifest.sourceUpdatedAt)<=now+60_000;
 }
@@ -52,8 +52,8 @@ export function unchangedProjectSettings(project) {
     ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,stable(value[key])])):value;
   return JSON.stringify(stable(copy));
 }
-export function validateManifest(manifest, environment, commit, runId, now=Date.now()) {
-  if(manifest?.version!==1 || manifest.environment!==environment || manifest.commit!==commit || manifest.runId!==runId || manifest.indexable!==false)
+export function validateManifest(manifest, environment, commit, runId, now=Date.now(), indexable=false) {
+  if(manifest?.version!==1 || manifest.environment!==environment || manifest.commit!==commit || manifest.runId!==runId || manifest.indexable!==indexable)
     fail('Hosted publication identity does not match the approved build.');
   if(!(Date.parse(manifest.capturedAt)<=now+60_000 && Date.parse(manifest.capturedAt)>now-60*60_000 && Date.parse(manifest.validUntil)>now+10*60_000))
     fail('Hosted publication is stale or has insufficient lifetime.');
@@ -61,13 +61,17 @@ export function validateManifest(manifest, environment, commit, runId, now=Date.
   if(Object.values(manifest.counts??{}).length!==4 || Object.values(manifest.counts).some(n=>!Number.isInteger(n)||n<0)) fail('Hosted record counts are invalid.');
   return manifest;
 }
-export function validateProject(project, environment) {
+export function validateProject(project, environment, indexable=false) {
   if(project?.name!==projects[environment] || project.subdomain!==`${projects[environment]}.pages.dev` || project.production_branch!=='main' ||
     project.source?.config?.owner!=='anish689' || project.source?.config?.repo_name!=='only-ipo-web' ||
     project.build_config?.build_command!=='npm run build:seo:publication' || project.build_config?.destination_dir!=='dist' ||
     project.source?.config?.production_deployments_enabled!==false || project.source?.config?.preview_deployment_setting!=='none') fail('Unexpected Pages project/repository/build controls.');
   const value=key=>project.deployment_configs?.production?.env_vars?.[key]?.value;
   if(value('DEPLOYMENT_TARGET')!==environment || value('VITE_NEWS_ENABLED')!=='false' || value('VITE_SEO_INDEXABLE')==='true') fail('Unexpected preview flags.');
+  if ((value('PRODUCTION_CANONICAL_SEO_ENABLED') === 'true') !== indexable
+      || (indexable && (environment !== 'production' || value('PRODUCTION_SITE_ORIGIN') !== 'https://youripo.in'))) {
+    fail('Canonical SEO publication requires matching approval and the exact production apex.');
+  }
   if(environment==='production') {
     for(const name of ['PRODUCTION_PUBLIC_RELEASE','PRODUCTION_ACCOUNTS_ENABLED','PRODUCTION_ACCOUNT_PILOT_ENABLED','VITE_PASSWORD_RECOVERY_ENABLED','VITE_NOTIFICATION_PREFERENCES_ENABLED'])
       if(value(name)!=='false')fail('Production release/account protections must remain closed.');

@@ -16,6 +16,10 @@ function project(environment) {
 function simulator(options={}) {
   let state=options.state??initialState(),sha=0;
   const trace=[], records={staging:project('staging'),production:project('production')};
+  if (options.projectCanonicalSeo) Object.assign(records.production.deployment_configs.production.env_vars, {
+    PRODUCTION_CANONICAL_SEO_ENABLED: { value: 'true' },
+    PRODUCTION_SITE_ORIGIN: { value: 'https://youripo.in' }
+  });
   const ids={staging:'33333333-3333-4333-8333-333333333333',production:'44444444-4444-4444-8444-444444444444'};
   const reply=data=>Response.json(data);
   const fetchImpl=async(input,init={})=>{
@@ -27,7 +31,8 @@ function simulator(options={}) {
       if(options.conflict || body.sha!==String(sha))return new Response('',{status:409});
       state=JSON.parse(Buffer.from(body.content,'base64'));sha++;return reply({content:{sha:String(sha)}});
     }
-    const environment=url.pathname.includes('youripo-production')||url.hostname.includes('youripo-production')?'production':'staging';
+    const canonical=url.hostname==='youripo.in';
+    const environment=canonical||url.pathname.includes('youripo-production')||url.hostname.includes('youripo-production')?'production':'staging';
     const p=records[environment];
     if(url.hostname==='api.cloudflare.com') {
       let result;
@@ -43,12 +48,20 @@ function simulator(options={}) {
       }
       return reply({success:true,result});
     }
-    if(url.pathname==='/seo-publication.json')return reply(options.badManifest?{...manifest(environment),indexable:true}:manifest(environment));
-    if(url.pathname==='/robots.txt')return new Response('User-agent: *\nDisallow: /\n');
+    if(url.pathname==='/seo-publication.json')return reply({
+      ...manifest(environment), indexable: options.badManifest || (environment==='production' && options.projectCanonicalSeo) || false
+    });
+    if(url.pathname==='/robots.txt')return new Response(canonical
+      ? 'User-agent: *\nAllow: /\nSitemap: https://youripo.in/sitemap.xml\n' : 'User-agent: *\nDisallow: /\n');
+    if(url.pathname==='/sitemap.xml')return new Response('<urlset><url><loc>https://youripo.in/allotments</loc></url></urlset>');
     if(url.pathname.includes('missing-page'))return new Response('missing',{status:404});
+    if(canonical && url.pathname!=='/account')return new Response(`<link rel="canonical" href="${url.href}">`,{
+      headers:{'X-Robots-Tag':options.blockedCanonical?'noindex,follow':'index,follow'}
+    });
     return new Response(`<html lang="${url.pathname.startsWith('/hi')?'hi':'en'}"><meta name="seo-snapshot-valid-until" content="${iso(now+8*3_600_000)}"><template id="seo-query-state"></template></html>`,{headers:{'X-Robots-Tag':'noindex,follow'}});
   };
-  return {trace,get state(){return state;},run:()=>publishSeo({environment:options.environment??'both',commit,runId,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>now,sleep:async()=>{},log:()=>{}})};
+  return {trace,get state(){return state;},run:()=>publishSeo({environment:options.environment??'both',commit,runId,
+    canonicalSeo:options.canonicalSeo===true,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>now,sleep:async()=>{},log:()=>{}})};
 }
 test('successful pipeline persists reservation before build, accepts staging then production',async()=>{
   const s=simulator();const result=await s.run();assert.deepEqual(result.map(r=>r.environment),['staging','production']);
@@ -58,6 +71,22 @@ test('successful pipeline persists reservation before build, accepts staging the
 });
 test('staging-only acceptance never builds production',async()=>{
   const s=simulator({environment:'staging'});await s.run();assert.ok(s.trace.every(r=>!r.path.includes('youripo-production')));
+});
+test('approved canonical publication validates the apex and keeps preview excluded',async()=>{
+  const s=simulator({canonicalSeo:true,projectCanonicalSeo:true});
+  await s.run();
+  assert.equal(s.state.environments.production.lastSuccess.indexable,true);
+  assert.equal(s.state.environments.staging.lastSuccess.indexable,false);
+  assert.ok(s.trace.some(row=>row.host==='youripo.in' && row.path==='/sitemap.xml'));
+  assert.ok(s.trace.some(row=>row.host==='youripo-production.pages.dev' && row.path==='/robots.txt'));
+});
+test('canonical publication fails closed on approval mismatch and rolls back incorrect apex robots',async()=>{
+  const mismatch=simulator({projectCanonicalSeo:true});
+  await assert.rejects(mismatch.run(),/matching approval/);
+  assert.ok(mismatch.trace.every(row=>row.method!=='POST' || !row.path.includes('youripo-production')));
+  const blocked=simulator({canonicalSeo:true,projectCanonicalSeo:true,blockedCanonical:true});
+  await assert.rejects(blocked.run(),/Canonical public page/);
+  assert.equal(blocked.state.environments.production.rollback,'verified');
 });
 test('failed capture stops production and persists provider Retry-After beyond next daily run',async()=>{
   const s=simulator({buildFailure:true});await assert.rejects(s.run(),/Native build/);

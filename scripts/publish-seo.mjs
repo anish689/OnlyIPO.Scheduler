@@ -4,7 +4,8 @@ import { ACCOUNT, REPOSITORY, STATE_BRANCH, STATE_PATH, projects, validateState,
   captureResult, canReuse, validateManifest, validateProject, unchangedProjectSettings, iso } from './seo-publication-policy.mjs';
 
 export async function publishSeo({ environment='both', commit, runId, githubToken, cloudflareToken,
-  fetchImpl=globalThis.fetch, now=()=>Date.now(), sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)), log=console.log }={}) {
+  canonicalSeo=false, fetchImpl=globalThis.fetch, now=()=>Date.now(),
+  sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)), log=console.log }={}) {
   if(!['staging','both'].includes(environment) || !/^[a-f0-9]{40}$/.test(commit??'') || !/^\d+$/.test(runId??'') || !githubToken || !cloudflareToken)
     throw new Error('Missing or invalid publication configuration.');
   async function request(base, path, token, method='GET', body) {
@@ -27,9 +28,9 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
       message:`Record bounded SEO publication ${runId}`,content:Buffer.from(JSON.stringify(next,null,2)+'\n').toString('base64')});
     stored={sha:result.content.sha};state=next;
   }
-  async function hosted(environment,path) {
-    const response=await fetchImpl(`https://${projects[environment]}.pages.dev${path}`,{headers:{Accept:path.endsWith('.json')?'application/json':'text/html'},redirect:'manual',credentials:'omit',signal:AbortSignal.timeout(30_000)});
-    return response;
+  async function hosted(environment,path,canonical=false) {
+    const host=canonical?'youripo.in':`${projects[environment]}.pages.dev`;
+    return fetchImpl(`https://${host}${path}`,{headers:{Accept:path.endsWith('.json')?'application/json':'text/html'},redirect:'manual',credentials:'omit',signal:AbortSignal.timeout(30_000)});
   }
   async function checkPages(environment) {
     for(const path of ['/','/hi/','/ipos','/hi/ipos','/allotments','/hi/allotments']) {
@@ -43,14 +44,38 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
     const missing=await hosted(environment,'/hi/seo-publication-missing-page');
     if(missing.status!==404)throw new Error('Hosted Hindi 404 acceptance failed.');
   }
+  async function checkCanonicalPages(environment) {
+    for (const path of ['/', '/hi/', '/ipos', '/allotments']) {
+      const page=await hosted(environment,path,true);
+      const html=await page.text();
+      if (page.status!==200 || page.headers.get('X-Robots-Tag')!=='index,follow'
+          || !html.includes(`<link rel="canonical" href="https://youripo.in${path}">`)) {
+        throw new Error('Canonical public page, robots or metadata check failed.');
+      }
+    }
+    const robots=await hosted(environment,'/robots.txt',true);
+    const rules=await robots.text();
+    if (robots.status!==200 || !rules.includes('Allow: /') || rules.includes('Disallow: /')
+        || !rules.includes('Sitemap: https://youripo.in/sitemap.xml')) {
+      throw new Error('Canonical robots does not permit crawling and advertise the sitemap.');
+    }
+    const sitemap=await hosted(environment,'/sitemap.xml',true);
+    if (sitemap.status!==200 || !(await sitemap.text()).includes('<loc>https://youripo.in/allotments</loc>'))
+      throw new Error('Canonical sitemap is unavailable or incomplete.');
+    const account=await hosted(environment,'/account',true);
+    if (!account.headers.get('X-Robots-Tag')?.includes('noindex'))
+      throw new Error('Private routes must remain excluded from search.');
+  }
   const results=[];
   for(const target of environment==='both'?['staging','production']:['staging']) {
-    const project=validateProject(await cf(target),target);
+    const indexable=canonicalSeo && target==='production';
+    const project=validateProject(await cf(target),target,indexable);
     const last=state.environments[target].lastSuccess;
-    if(!state.environments[target].needsReview && canReuse(last,target,commit,now())) {
+    if(!state.environments[target].needsReview && canReuse(last,target,commit,now(),indexable)) {
       const response=await hosted(target,'/seo-publication.json');
       const live=response.ok?await response.json():null;
-      if(canReuse(live,target,commit,now()) && live.runId===last.runId) {
+      if(canReuse(live,target,commit,now(),indexable) && live.runId===last.runId) {
+        if (indexable) await checkCanonicalPages(target);
         results.push({environment:target,outcome:'reused-fresh-accepted-publication',commit,validUntil:live.validUntil});
         continue;
       }
@@ -63,7 +88,7 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
       const variables={SEO_PUBLICATION_APPROVED_SHA:commit,SEO_PUBLICATION_RUN_ID:runId,
         SEO_PUBLICATION_LEASE_UNTIL:iso(now()+25*60_000),SEO_CAPTURE_RETRY_AFTER:retryAfter};
       await cf(target,'','PATCH',{deployment_configs:{production:{env_vars:Object.fromEntries(Object.entries(variables).map(([key,value])=>[key,{type:'plain_text',value}]))}}});
-      const checked=validateProject(await cf(target),target);
+      const checked=validateProject(await cf(target),target,indexable);
       if(unchangedProjectSettings(checked)!==unchangedProjectSettings(project))throw new Error('Unrelated provider configuration changed; stopped before build.');
       for(const [key,value] of Object.entries(variables))if(checked.deployment_configs.production.env_vars[key]?.value!==value)throw new Error('Publication lease configuration did not persist.');
       const body=new FormData();body.set('branch','main');
@@ -84,8 +109,9 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
       if(deployment.deployment_trigger?.metadata?.commit_hash!==commit)throw new Error('Deployed revision differs from approval.');
       const response=await hosted(target,'/seo-publication.json');
       if(response.status!==200)throw new Error('Publication manifest unavailable.');
-      const manifest=validateManifest(await response.json(),target,commit,runId,now());
+      const manifest=validateManifest(await response.json(),target,commit,runId,now(),indexable);
       await checkPages(target);
+      if (indexable) await checkCanonicalPages(target);
       const next=structuredClone(state);
       next.environments[target]={retryAfter:iso(now()),lastSuccess:{...manifest,deployment:deployment.id},lastOutcome:'accepted'};
       await save(next);
@@ -120,7 +146,8 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {
     const result=await publishSeo({environment:process.env.SEO_PUBLICATION_TARGET??'both',commit:process.env.SEO_APPROVED_COMMIT,
-      runId:process.env.GITHUB_RUN_ID,githubToken:process.env.GITHUB_TOKEN,cloudflareToken:process.env.CLOUDFLARE_API_TOKEN});
+      runId:process.env.GITHUB_RUN_ID,githubToken:process.env.GITHUB_TOKEN,cloudflareToken:process.env.CLOUDFLARE_API_TOKEN,
+      canonicalSeo:process.env.SEO_CANONICAL_PUBLICATION_ENABLED==='true'});
     console.log(JSON.stringify({publication:'accepted',results:result}));
   }catch(error){console.error(error.message);process.exitCode=1;}
 }
