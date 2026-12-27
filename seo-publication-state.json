@@ -336,6 +336,12 @@
       "commit": "849fc0698ce5f3f9e2e88ef766e04e13ab93c9f9",
       "runId": "52181991324",
       "at": "2026-12-27T22:34:54.162Z"
+    },
+    {
+      "environment": "production",
+      "commit": "849fc0698ce5f3f9e2e88ef766e04e13ab93c9f9",
+      "runId": "52181991324",
+      "at": "2026-12-27T22:36:32.248Z"
     }
   ],
   "environments": {
@@ -363,7 +369,7 @@
       "lastOutcome": "accepted"
     },
     "production": {
-      "retryAfter": "2026-12-26T22:18:45.037Z",
+      "retryAfter": "2026-12-28T22:36:32.248Z",
       "lastSuccess": {
         "version": 1,
         "environment": "production",
@@ -383,7 +389,12 @@
         },
         "deployment": "30398ea6-1242-46aa-ad11-8474277693ae"
       },
-      "lastOutcome": "accepted"
+      "lastOutcome": "accepted",
+      "active": {
+        "commit": "849fc0698ce5f3f9e2e88ef766e04e13ab93c9f9",
+        "runId": "52181991324",
+        "startedAt": "2026-12-27T22:36:32.248Z"
+      }
     }
   }
 }
