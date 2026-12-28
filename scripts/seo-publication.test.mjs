@@ -13,6 +13,14 @@ function project(environment) {
     deployment_configs:{production:{env_vars:Object.fromEntries(Object.entries(vars).map(([k,value])=>[k,{type:'plain_text',value}]))}},
     canonical_deployment:{id:environment==='staging'?'11111111-1111-4111-8111-111111111111':'22222222-2222-4222-8222-222222222222'}};
 }
+const plusSettings = {
+  SEO_PLUS_RELEASE_SHA:commit, PRODUCTION_SITE_ORIGIN:'https://youripo.in',
+  PRODUCTION_PUBLIC_RELEASE:'true', PRODUCTION_ACCOUNTS_ENABLED:'true',
+  PRODUCTION_CANONICAL_SEO_ENABLED:'false', VITE_PRODUCTION_DIRECT_PUBLIC_READS:'true',
+  VITE_SEO_INDEXABLE:'true', VITE_PASSWORD_RECOVERY_ENABLED:'true',
+  VITE_NOTIFICATION_PREFERENCES_ENABLED:'true', PRODUCTION_MEMBERSHIP_LIVE_ENABLED:'true',
+  VITE_MEMBERSHIP_ENABLED:'true', VITE_MEMBERSHIP_EARLY_BIRD_PAISE:'14900'
+};
 function simulator(options={}) {
   let state=options.state??initialState(),sha=0;
   const trace=[], records={staging:project('staging'),production:project('production')};
@@ -20,6 +28,10 @@ function simulator(options={}) {
     PRODUCTION_CANONICAL_SEO_ENABLED: { value: 'true' },
     PRODUCTION_SITE_ORIGIN: { value: 'https://youripo.in' }
   });
+  if (options.plus) {
+    const vars=records.production.deployment_configs.production.env_vars;
+    for(const [key,value] of Object.entries({...plusSettings,...options.settings})) vars[key]={value};
+  }
   const ids={staging:'33333333-3333-4333-8333-333333333333',production:'44444444-4444-4444-8444-444444444444'};
   const reply=data=>Response.json(data);
   const fetchImpl=async(input,init={})=>{
@@ -43,13 +55,19 @@ function simulator(options={}) {
         result={id:ids[environment],latest_stage:{name:options.inFlight?'build':'deploy',status:options.inFlight?'active':options.buildFailure?'failure':'success'},deployment_trigger:{metadata:{commit_hash:options.wrongCommit?'b'.repeat(40):commit}}};
         if(!options.buildFailure)p.canonical_deployment.id=result.id;
       } else {
-        if(method==='PATCH')Object.assign(p.deployment_configs.production.env_vars,JSON.parse(init.body).deployment_configs.production.env_vars);
+        if(method==='PATCH') {
+          const updates=JSON.parse(init.body).deployment_configs.production.env_vars;
+          assert.deepEqual(Object.keys(updates).sort(), ['SEO_CAPTURE_RETRY_AFTER','SEO_PUBLICATION_APPROVED_SHA',
+            'SEO_PUBLICATION_LEASE_UNTIL','SEO_PUBLICATION_RUN_ID']);
+          Object.assign(p.deployment_configs.production.env_vars,updates);
+        }
         result=p;
       }
       return reply({success:true,result});
     }
     if(url.pathname==='/seo-publication.json')return reply({
-      ...manifest(environment), indexable: options.badManifest || (environment==='production' && options.projectCanonicalSeo) || false
+      ...manifest(environment),
+      release: environment==='production' && options.plus && !options.wrongMode ? 'plus' : undefined, indexable: options.badManifest || (environment==='production' && (options.projectCanonicalSeo || options.plus)) || false
     });
     if(url.pathname==='/robots.txt')return new Response(canonical
       ? 'User-agent: *\nAllow: /\nSitemap: https://youripo.in/sitemap.xml\n' : 'User-agent: *\nDisallow: /\n');
@@ -61,7 +79,7 @@ function simulator(options={}) {
     return new Response(`<html lang="${url.pathname.startsWith('/hi')?'hi':'en'}"><meta name="seo-snapshot-valid-until" content="${iso(now+8*3_600_000)}"><template id="seo-query-state"></template></html>`,{headers:{'X-Robots-Tag':'noindex,follow'}});
   };
   return {trace,get state(){return state;},run:()=>publishSeo({environment:options.environment??'both',commit,runId,
-    canonicalSeo:options.canonicalSeo===true,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>now,sleep:async()=>{},log:()=>{}})};
+    plusSha:options.plusSha,canonicalSeo:options.canonicalSeo===true,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>now,sleep:async()=>{},log:()=>{}})};
 }
 test('successful pipeline persists reservation before build, accepts staging then production',async()=>{
   const s=simulator();const result=await s.run();assert.deepEqual(result.map(r=>r.environment),['staging','production']);
@@ -139,4 +157,40 @@ test('publication rejects stale source data and non-gated production config',()=
 });
 test('unrelated or malformed build log markers cannot release cooldown',()=>{
   assert.equal(captureResult({data:[{line:'YOURIPO_SEO_CAPTURE_RESULT={bad}'},{line:'YOURIPO_SEO_CAPTURE_RESULT='+JSON.stringify({version:1,environment:'production',runId,outcome:'prepared',retryAfter:iso(now)})}]},'staging',runId),null);
+});
+
+const approvedPlus={canonicalSeo:true,plus:true,plusSha:commit};
+test('Plus still accepts staging first and never reuses a gated site for the same commit',async()=>{
+  const state=initialState();
+  state.environments.production.lastSuccess={...manifest('production'),indexable:true};
+  const s=simulator({...approvedPlus,state});
+  const results=await s.run();
+  assert.deepEqual(results.map(row=>row.outcome),['accepted','accepted']);
+  assert.equal(s.state.environments.production.lastSuccess.release,'plus');
+  assert.equal(s.state.environments.staging.lastSuccess.release,undefined);
+  assert.ok(s.trace.some(row=>row.host==='youripo.in' && row.path==='/sitemap.xml'));
+  assert.ok(!canReuse(s.state.environments.production.lastSuccess,'production',commit,now,true));
+});
+test('Plus requires independent, exact approvals and all release controls before a production write',async()=>{
+  for (const changes of [
+    {plusSha:''},{plusSha:'f'.repeat(40)}, {canonicalSeo:false}, {plus:false,projectCanonicalSeo:true},
+    ...Object.keys(plusSettings).map(key=>({settings:{[key]:undefined}})),
+    {settings:{VITE_NEW_IPO_ANNOUNCEMENTS_ENABLED:'true'}},{settings:{VITE_MEMBERSHIP_EARLY_BIRD_PAISE:'29900'}},
+    {settings:{PRODUCTION_ACCOUNT_PILOT_ENABLED:'true'}},{settings:{VITE_API_BASE_URL:'https://example.invalid'}}
+  ]) {
+    const s=simulator({...approvedPlus,...changes});
+    await assert.rejects(s.run());
+    assert.ok(!s.trace.some(row=>row.method!=='GET'&&row.path.includes('youripo-production')));
+    assert.equal(s.state.attempts.filter(row=>row.environment==='production').length,0);
+  }
+});
+test('Plus publisher rolls back on a mismatched manifest and respects the four-attempt ceiling',async()=>{
+  const invalid=simulator({...approvedPlus,wrongMode:true});
+  await assert.rejects(invalid.run(),/identity/);
+  assert.equal(invalid.state.environments.production.rollback,'verified');
+  const state=initialState();
+  state.attempts=Array.from({length:4},()=>({environment:'staging',at:iso(now-100)}));
+  const limited=simulator({...approvedPlus,state});
+  await assert.rejects(limited.run(),/daily limit/);
+  assert.ok(limited.trace.every(x=>x.method==='GET'));
 });
