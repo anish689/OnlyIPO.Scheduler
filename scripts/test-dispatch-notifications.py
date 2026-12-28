@@ -108,7 +108,8 @@ class DispatchTests(unittest.TestCase):
     def test_deferred_work_causes_visible_failure(self):
         summary = dict(valid(), mode="send", reminderWindow="in_window")
         summary["reminder"]["deferred"] = 1
-        with patch.object(dispatch, "run", return_value=summary), patch("sys.stdout", new_callable=io.StringIO):
+        with patch.dict(dispatch.os.environ, GITHUB_STEP_SUMMARY=""), patch.object(dispatch, "run", return_value=summary), \
+                patch("sys.stdout", new_callable=io.StringIO):
             self.assertEqual(dispatch.main(), 1)
 
 
