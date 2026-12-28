@@ -1,0 +1,82 @@
+name: YourIPO web release on 29 December at 04:06 IST
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Approved full website revision for this one release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  timer:
+    if: >-
+      github.repository == 'anish689/OnlyIPO.Scheduler' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      vars.SEO_PUBLICATION_ENABLED == 'true' && vars.SEO_PUBLICATION_SCHEDULE_ENABLED == 'true' &&
+      inputs.revision == vars.SEO_APPROVED_COMMIT
+    environment: web-window-20261229
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Align the GitHub environment timer with the release instant
+        run: node scripts/web-window.mjs wait
+
+  publish:
+    needs: timer
+    if: >-
+      github.run_attempt == '1' && github.ref == 'refs/heads/main' &&
+      vars.SEO_PUBLICATION_ENABLED == 'true' && vars.SEO_PUBLICATION_SCHEDULE_ENABLED == 'true' &&
+      vars.SEO_CANONICAL_PUBLICATION_ENABLED == 'true' && inputs.revision == vars.SEO_APPROVED_COMMIT
+    concurrency:
+      group: seo-publication
+      cancel-in-progress: false
+    environment: seo-publication
+    permissions:
+      contents: write # Existing publisher's compare-and-swap ledger only.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check release protections
+        run: node --test scripts/seo-publication.test.mjs scripts/web-window.test.mjs
+      - name: Check the window and publish through the staging-first controller
+        env:
+          REQUESTED_REVISION: ${{ inputs.revision }}
+          SEO_APPROVED_COMMIT: ${{ vars.SEO_APPROVED_COMMIT }}
+          SEO_PLUS_RELEASE_SHA: ${{ vars.SEO_PLUS_RELEASE_SHA }}
+          SEO_CANONICAL_PUBLICATION_ENABLED: ${{ vars.SEO_CANONICAL_PUBLICATION_ENABLED }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.SEO_CLOUDFLARE_PAGES_TOKEN }}
+        run: node scripts/web-window.mjs publish
+
+  public-browser-checks:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: scripts/web-smoke
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: ./node_modules/.bin/playwright install --with-deps chromium webkit
+      - name: Check the two public sites in fresh desktop and phone sessions
+        run: node verify.mjs

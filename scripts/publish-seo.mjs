@@ -4,7 +4,7 @@ import { ACCOUNT, REPOSITORY, STATE_BRANCH, STATE_PATH, projects, validateState,
   captureResult, canReuse, validateManifest, validateProject, unchangedProjectSettings, iso } from './seo-publication-policy.mjs';
 
 export async function publishSeo({ environment='both', commit, runId, githubToken, cloudflareToken,
-  canonicalSeo=false, plusSha='', fetchImpl=globalThis.fetch, now=()=>Date.now(),
+  canonicalSeo=false, plusSha='', preflight, fetchImpl=globalThis.fetch, now=()=>Date.now(),
   sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)), log=console.log }={}) {
   if(!['staging','both'].includes(environment) || !/^[a-f0-9]{40}$/.test(commit??'') || !/^\d+$/.test(runId??'') || !githubToken || !cloudflareToken)
     throw new Error('Missing or invalid publication configuration.');
@@ -24,6 +24,8 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
   const cf=(environment,path='',method,body)=>request('https://api.cloudflare.com/client/v4',`/accounts/${ACCOUNT}/pages/projects/${projects[environment]}${path}`,cloudflareToken,method,body);
   let stored=await gh(`/contents/${STATE_PATH}?ref=${STATE_BRANCH}`);
   let state=validateState(JSON.parse(Buffer.from(stored.content,'base64').toString('utf8')));
+  // The one-time window checks the same ledger version used by the first conditional write.
+  if (preflight) preflight(state,stored.sha,now());
   async function save(next) {
     validateState(next);
     const result=await gh(`/contents/${STATE_PATH}`,'PUT',{branch:STATE_BRANCH,sha:stored.sha,
