@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: ['.github/workflows/notifications.yml', 'scripts/dispatch-notifications.py', 'scripts/test-dispatch-notifications.py']
   schedule:
-    - cron: '17 3 * * *'
+    - cron: '47 4 * * *'
   workflow_dispatch:
     inputs:
       environment:
