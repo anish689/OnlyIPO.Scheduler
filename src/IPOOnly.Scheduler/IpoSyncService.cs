@@ -47,7 +47,7 @@ public sealed class IpoSyncService(
 
                 foreach (var summary in summaries.Where(x => !string.IsNullOrWhiteSpace(x.Id)))
                 {
-                    if (isolate && IsTrustUnit(summary.Id))
+                    if (IsTrustUnit(summary.Id))
                     {
                         logger.LogInformation("Excluded trust units from equity refresh Slug={Slug}", PublicSlug(summary.Id));
                         continue;
