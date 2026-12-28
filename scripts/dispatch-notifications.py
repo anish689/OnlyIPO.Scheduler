@@ -41,16 +41,40 @@ def run(environment, mode, key, opener=None):
             raise ValueError("Unexpected dispatch counts")
         summary[category] = {k: counts[k] for k in ("planned", "accepted", "deferred", "suppressed")}
         summary[category + "Enabled"] = value[category + "Enabled"]
+    window = value.get("reminderWindow", "unknown" if summary["reminderEnabled"] else "disabled")
+    allowed = ("too_early", "in_window", "too_late", "unknown") if summary["reminderEnabled"] else ("disabled",)
+    if window not in allowed:
+        raise ValueError("Unexpected reminder window")
+    summary["reminderWindow"] = window
     return summary
+
+
+def report(result):
+    window = result["reminderWindow"]
+    missed = window in ("too_early", "too_late", "unknown")
+    print(json.dumps(result))
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if path:
+        with open(path, "a", encoding="utf-8") as output:
+            print(f"### Reminder window: `{window}` (10:17 to before 12:00 IST)", file=output)
+            for category in ("reminder", "announcement"):
+                state = "enabled" if result[category + "Enabled"] else "disabled"
+                counts = ", ".join(f"{key} {value}" for key, value in result[category].items())
+                print(f"- {category} ({state}): {counts}", file=output)
+            if missed:
+                print("Review timing and both categories before taking action. No retry attempted.", file=output)
+    if missed:
+        print(f"::warning::Reminder window {window}. Review both categories. No retry attempted.")
+    return missed and result["mode"] == "send"
 
 
 def main():
     try:
         result = run(os.environ.get("DISPATCH_ENVIRONMENT", ""), os.environ.get("DISPATCH_MODE", "dry-run"),
             os.environ.get("NOTIFICATION_DISPATCH_KEY", ""))
-        print(json.dumps(result))
+        timing_failure = report(result)
         # Deferrals need operator review. Suppressed subscribers correctly receive no mail.
-        return 1 if any(result[c]["deferred"] for c in ("reminder", "announcement")) else 0
+        return 1 if timing_failure or any(result[c]["deferred"] for c in ("reminder", "announcement")) else 0
     except Exception:
         print("Notification dispatch failed; no retry was attempted. Check the API and private configuration.", file=sys.stderr)
         return 1

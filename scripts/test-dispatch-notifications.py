@@ -3,6 +3,8 @@ import importlib.util
 import io
 import json
 import unittest
+import re
+import tempfile
 import urllib.error
 from pathlib import Path
 from unittest.mock import patch
@@ -46,6 +48,35 @@ class DispatchTests(unittest.TestCase):
         self.assertNotIn(self.key, json.dumps(summary))
         self.assertEqual(summary["reminder"]["accepted"], 0)
 
+    def test_daily_cron_targets_planner_opening_minute_utc(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/notifications.yml").read_text()
+        self.assertEqual(re.findall(r"^\s*- cron: '([^']+)'", workflow, re.M), ["47 4 * * *"])
+        self.assertNotIn("timezone:", workflow)
+
+    def test_window_report_and_independent_announcements_without_replay(self):
+        for window, mode, failure in [("too_early", "send", True), ("too_late", "send", True),
+                ("in_window", "send", False), ("disabled", "send", False), ("too_late", "dry-run", False),
+                (None, "send", True)]:
+            body = dict(valid(), dryRun=mode == "dry-run", reminderEnabled=window != "disabled", announcementEnabled=True)
+            if window:
+                body["reminderWindow"] = window
+            body["announcement"].update(planned=1, accepted=int(mode == "send"))
+            opener = Opener(body)
+            with self.subTest(window=window, mode=mode), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "summary"
+                result = dispatch.run("staging", mode, self.key, opener)
+                with patch.dict(dispatch.os.environ, GITHUB_STEP_SUMMARY=str(path)), patch("sys.stdout", new_callable=io.StringIO):
+                    self.assertEqual(dispatch.report(result), failure)
+                self.assertIn(window or "unknown", path.read_text())
+                self.assertIn("announcement (enabled): planned 1", path.read_text())
+                self.assertNotIn(self.key, path.read_text())
+                self.assertEqual(len(opener.calls), 1)
+
+    def test_invalid_or_inconsistent_window_is_rejected(self):
+        for window in (self.key, None, "disabled"):
+            with self.assertRaises(ValueError):
+                dispatch.run("staging", "dry-run", self.key, Opener(dict(valid(), reminderWindow=window)))
+
     def test_invalid_inputs_never_contact_service(self):
         for env, mode, key in [("https://example.com", "send", self.key), ("production", "all", self.key), ("production", "send", "short")]:
             opener = Opener(valid())
@@ -75,7 +106,8 @@ class DispatchTests(unittest.TestCase):
         self.assertNotIn(self.key, json.dumps(dispatch.run("staging", "dry-run", self.key, Opener(response))))
 
     def test_deferred_work_causes_visible_failure(self):
-        summary = {"reminder": {"deferred": 1}, "announcement": {"deferred": 0}}
+        summary = dict(valid(), mode="send", reminderWindow="in_window")
+        summary["reminder"]["deferred"] = 1
         with patch.object(dispatch, "run", return_value=summary), patch("sys.stdout", new_callable=io.StringIO):
             self.assertEqual(dispatch.main(), 1)
 
