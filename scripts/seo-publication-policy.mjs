@@ -39,8 +39,8 @@ export function captureResult(logs, environment, runId) {
   }
   return null; // Preserve the full reservation if build logs are missing/truncated.
 }
-export function canReuse(manifest, environment, commit, now=Date.now(), indexable=false) {
-  return manifest?.environment===environment && manifest.commit===commit && manifest.indexable===indexable &&
+export function canReuse(manifest, environment, commit, now=Date.now(), indexable=false, release) {
+  return manifest?.environment===environment && manifest.release===release && manifest.commit===commit && manifest.indexable===indexable &&
     Date.parse(manifest.capturedAt)<=now+60_000 && Date.parse(manifest.capturedAt)>now-6*3_600_000 && Date.parse(manifest.validUntil)>now+60*60_000 &&
     Date.parse(manifest.sourceUpdatedAt)>now-36*3_600_000 && Date.parse(manifest.sourceUpdatedAt)<=now+60_000;
 }
@@ -52,8 +52,8 @@ export function unchangedProjectSettings(project) {
     ?Object.fromEntries(Object.keys(value).sort().map(key=>[key,stable(value[key])])):value;
   return JSON.stringify(stable(copy));
 }
-export function validateManifest(manifest, environment, commit, runId, now=Date.now(), indexable=false) {
-  if(manifest?.version!==1 || manifest.environment!==environment || manifest.commit!==commit || manifest.runId!==runId || manifest.indexable!==indexable)
+export function validateManifest(manifest, environment, commit, runId, now=Date.now(), indexable=false, release) {
+  if(manifest?.version!==1 || manifest.release!==release || manifest.environment!==environment || manifest.commit!==commit || manifest.runId!==runId || manifest.indexable!==indexable)
     fail('Hosted publication identity does not match the approved build.');
   if(!(Date.parse(manifest.capturedAt)<=now+60_000 && Date.parse(manifest.capturedAt)>now-60*60_000 && Date.parse(manifest.validUntil)>now+10*60_000))
     fail('Hosted publication is stale or has insufficient lifetime.');
@@ -61,12 +61,36 @@ export function validateManifest(manifest, environment, commit, runId, now=Date.
   if(Object.values(manifest.counts??{}).length!==4 || Object.values(manifest.counts).some(n=>!Number.isInteger(n)||n<0)) fail('Hosted record counts are invalid.');
   return manifest;
 }
-export function validateProject(project, environment, indexable=false) {
+export function validateProject(project, environment, indexable=false, plusSha) {
   if(project?.name!==projects[environment] || project.subdomain!==`${projects[environment]}.pages.dev` || project.production_branch!=='main' ||
     project.source?.config?.owner!=='anish689' || project.source?.config?.repo_name!=='only-ipo-web' ||
     project.build_config?.build_command!=='npm run build:seo:publication' || project.build_config?.destination_dir!=='dist' ||
     project.source?.config?.production_deployments_enabled!==false || project.source?.config?.preview_deployment_setting!=='none') fail('Unexpected Pages project/repository/build controls.');
   const value=key=>project.deployment_configs?.production?.env_vars?.[key]?.value;
+  // Both the protected publisher and the existing Pages project must opt in to
+  // this exact commit. Publication may only renew the four capture lease values.
+  if (plusSha) {
+    const required = {
+      SEO_PLUS_RELEASE_SHA: plusSha, DEPLOYMENT_TARGET: 'production',
+      PRODUCTION_SITE_ORIGIN: 'https://youripo.in', PRODUCTION_CANONICAL_SEO_ENABLED: 'false',
+      PRODUCTION_PUBLIC_RELEASE: 'true', PRODUCTION_ACCOUNTS_ENABLED: 'true',
+      PRODUCTION_ACCOUNT_PILOT_ENABLED: 'false', VITE_PRODUCTION_DIRECT_PUBLIC_READS: 'true',
+      VITE_SEO_INDEXABLE: 'true', VITE_PASSWORD_RECOVERY_ENABLED: 'true',
+      VITE_NOTIFICATION_PREFERENCES_ENABLED: 'true', VITE_NEWS_ENABLED: 'false',
+      PRODUCTION_MEMBERSHIP_LIVE_ENABLED: 'true', VITE_MEMBERSHIP_ENABLED: 'true',
+      VITE_MEMBERSHIP_EARLY_BIRD_PAISE: '14900'
+    };
+    if (environment !== 'production' || !indexable || !/^[a-f0-9]{40}$/.test(plusSha) ||
+        Object.entries(required).some(([key,expected]) => value(key) !== expected) ||
+        ['PRODUCTION_REMINDER_PILOT_ENABLED','PRODUCTION_ANNOUNCEMENT_PILOT_ENABLED',
+          'VITE_NEW_IPO_ANNOUNCEMENTS_ENABLED','VITE_BROKER_LINKS_ENABLED',
+          'VITE_SELF_REPORTED_APPLICATIONS_ENABLED','VITE_STAGING_DIRECT_PUBLIC_READS']
+          .some(key => value(key) !== undefined && value(key) !== 'false') ||
+        ['VITE_API_BASE_URL','STAGING_API_ORIGIN','PRODUCTION_API_ORIGIN'].some(key => value(key)))
+      fail('Plus publication requires the approved production revision and matching release settings.');
+    return project;
+  }
+  if (value('SEO_PLUS_RELEASE_SHA')) fail('Unexpected Plus approval on a gated publication.');
   if(value('DEPLOYMENT_TARGET')!==environment || value('VITE_NEWS_ENABLED')!=='false' || value('VITE_SEO_INDEXABLE')==='true') fail('Unexpected preview flags.');
   if ((value('PRODUCTION_CANONICAL_SEO_ENABLED') === 'true') !== indexable
       || (indexable && (environment !== 'production' || value('PRODUCTION_SITE_ORIGIN') !== 'https://youripo.in'))) {

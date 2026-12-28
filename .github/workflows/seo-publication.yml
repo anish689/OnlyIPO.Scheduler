@@ -43,6 +43,7 @@ jobs:
       - name: Publish approved data with staging acceptance first
         env:
           SEO_PUBLICATION_TARGET: ${{ github.event_name == 'schedule' && 'both' || inputs.target }}
+          SEO_PLUS_RELEASE_SHA: ${{ vars.SEO_PLUS_RELEASE_SHA }}
           SEO_APPROVED_COMMIT: ${{ vars.SEO_APPROVED_COMMIT }}
           SEO_CANONICAL_PUBLICATION_ENABLED: ${{ vars.SEO_CANONICAL_PUBLICATION_ENABLED }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
