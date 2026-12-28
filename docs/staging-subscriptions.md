@@ -19,7 +19,7 @@ Rollback by disabling the staging subscription workflow, reverting the staging i
 
 ## Reviewed exceptions, 17 December 2026
 
-[NDR's announcement](https://www.ndrinvit.com/investor-centre/unit-information/units-issue) identifies a conversion to publicly listed trust units. Stage excludes that precise non-equity instrument before mapping. Unclassified issuers still produce an error.
+[NDR's announcement](https://www.ndrinvit.com/investor-centre/unit-information/units-issue) identifies a conversion to publicly listed trust units. The equity import excludes only the exact reviewed slug `ndr-invit-trust-ipo` before fetching details, including when issuer isolation is off. This rule applies to workers deployed from this revision. The subscription close job and issuer isolation remain staging-only. Unclassified issuers still produce an error.
 
 For [Alps](https://www.ipoji.com/ipo/alps-digital-devices-ipo), [Dasra](https://www.ipochamp.com/ipo/dasra-healthcare-ipo/subscription-status) and [Harit](https://www.ipochamp.com/ipo/harit-industries-ipo/subscription-status), ipos.markets reports actual category bid shares without multiples. Divide only those reconciled category bids by the reviewed investor share counts for the exact issue, lot and symbol. The overall figure uses the feed's own offer basis, which can include market-maker shares. A new issue needs its own verified terms if the feed omits the multiples.
 
