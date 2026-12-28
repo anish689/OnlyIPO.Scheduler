@@ -1,5 +1,7 @@
 # Production freshness operation
 
+**28 December check** · The [last inspected scheduled run](https://github.com/anish689/OnlyIPO.Scheduler/actions/runs/52167812930) failed in the closed partition. Five partitions passed. [Missed-trigger recovery](bounded-refresh-recovery.md) remains enabled and excludes failed cycles. Follow [incident 126](https://github.com/anish689/OnlyIPO.Scheduler/issues/126) for completeness.
+
 Maintained operation; reviewed 27 November 2026. Owner: scheduler maintainer.
 Issue #49 introduced the schedule. Scheduled six-partition completion and
 watchdog recovery were subsequently observed; the owner confirmed receipt of

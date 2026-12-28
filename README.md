@@ -1,8 +1,12 @@
 # YourIPO scheduler and production backups
 
-Separate .NET market-data worker for YourIPO, plus isolated encrypted application-backup tooling. Maintained entry point; source reviewed 27 November 2026. Start with the [documentation index](docs/documentation-index.md) and [operations guide](docs/operations-guide.md).
+Separate .NET market-data worker for YourIPO, plus isolated encrypted application-backup tooling. Maintained entry point; source reviewed 28 December 2026. Start with the [documentation index](docs/documentation-index.md) and [operations guide](docs/operations-guide.md).
 
 Companion repositories: [API/schema](https://github.com/anish689/OnlyIPO) and [frontend](https://github.com/anish689/only-ipo-web). [Current release status](https://github.com/anish689/OnlyIPO/blob/main/docs/current-status.md) owns application deployment/launch evidence.
+
+## Operations by purpose
+
+[Market refresh](docs/operations-guide.md) populates the catalogue. [EOD subscription checks](docs/staging-subscriptions.md) run only on staging and retain source timestamps. [Reviewed corrections](docs/reviewed-ipo-data.md) have separate validation. [SEO publication](docs/seo-publication.md) uses anonymous snapshots and accepts staging before production. [Email dispatch](docs/notification-dispatch.md) is a separate caller and remains disabled in production. A successful backup, CI job or manual preview cannot substitute for a successful scheduled data refresh.
 
 ## Runtime and local use
 
@@ -30,7 +34,7 @@ Financials use consolidated then standalone Upstox statements, with validated RH
 
 ## Production recovery
 
-[Production backups](docs/production-backups.md) run independently of market ingestion using a dedicated audited read-only identity. The first automated workflow was manually accepted on 27 November, including an independent Drive-download/decrypt/restore. Daily scheduling and 7-daily/4-weekly retention are enabled; the first scheduled trigger remains a separate pending observation at that checkpoint.
+[Production backups](docs/production-backups.md) run independently of market ingestion using a dedicated audited read-only identity. The first automated workflow was manually accepted on 27 November, including an independent Drive-download/decrypt/restore. The [scheduled backup checked on 28 December](https://github.com/anish689/OnlyIPO.Scheduler/actions/runs/52186489028) passed. That result is separate from a fresh independent restore rehearsal.
 
 Snapshots include committed application/job results, not GitHub logs, external PDFs or full Supabase platform/configuration recovery. Encryption precedes upload; private recovery keys never enter CI/Drive. Existing standard public-repository runners and existing Drive storage are used; no paid service/billing is enabled.
 

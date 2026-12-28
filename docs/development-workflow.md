@@ -1,6 +1,6 @@
 # Development and release workflow
 
-Maintained process; reviewed 27 November 2026. Owner: Stronghandz / repository maintainer. Applies to the three YourIPO repositories: frontend `only-ipo-web`, API/schema `OnlyIPO`, and ingestion/backup `OnlyIPO.Scheduler`. Current release evidence is owned by the [API status index](https://github.com/anish689/OnlyIPO/blob/main/docs/current-status.md).
+Maintained process; reviewed 28 December 2026. Owner: Stronghandz / repository maintainer. Applies to the three YourIPO repositories: frontend `only-ipo-web`, API/schema `OnlyIPO`, and ingestion/backup `OnlyIPO.Scheduler`. Current release evidence is owned by the [API status index](https://github.com/anish689/OnlyIPO/blob/main/docs/current-status.md).
 
 ## Intake and ready criteria
 
@@ -37,9 +37,9 @@ Document passed/failed/skipped counts and environment/revision. Local fixtures, 
 
 Stage a reviewed change first, verify the exact source and provider artifact, then promote to the gated production preview when authorized. API/schema changes precede dependent frontend activation. Keep environment-specific identities and disabled features separate; code alignment does not require schema/flag parity during staged rollout.
 
-The current production preview, broad accounts, optional email features and final domain each have explicit gates. A documentation change does not authorize activation. Netlify remains paused and recurring availability testing remains stopped. Existing automatic staging builds may occur on merge; record that rather than claiming no deployment happened. Do not enable production auto-deploy or spend to accelerate checks.
+The canonical website, general account access, optional email delivery and public launch have separate gates. A configured domain or indexable build does not authorize activation. Use the approved SHA and staging-first publication workflow for public data. Keep automatic Git deployments, Netlify and recurring availability probes off. Do not spend to accelerate verification.
 
-Retain compatible rollback artifacts; back up before database-changing releases and rehearse restoration in isolation. No destructive down migration or production restore solely for a test. Following promotion, perform a bounded sanity check appropriate to the changed behavior and update the dated release status. Domain `youripo.in` and public launch are deliberately last.
+Keep compatible rollback artifacts. Before a database change, verify an encrypted backup and rehearse restoration in isolation. Never run a destructive migration or production restore as a smoke test. Verify deployed revisions and release controls after promotion and record a dated checkpoint. Confirm the existing domain and public, private and email behaviors separately before launch.
 
 ## Done criteria and ongoing ownership
 
