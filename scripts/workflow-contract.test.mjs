@@ -201,3 +201,25 @@ for (const environment of ['staging', 'production']) {
     assert.ok(source.includes('Financials__ReviewedPdfCacheDirectory: ${{ runner.temp }}/reviewed-public-pdfs'));
   });
 }
+
+for (const environment of ['staging', 'production']) {
+  test(`${environment}: TMC restore uses the single reviewed file and only manual acceptance can save it`, () => {
+    const source = workflow(`${environment}-refresh`);
+    const step = label => source.split('      - name: ' + label + '\n')[1].split('      - name: ')[0];
+    const restore = step('Restore reviewed TMC prospectus');
+    const save = step('Save accepted TMC prospectus');
+    const manifest = readFileSync(new URL('../src/IPOOnly.Scheduler/Financials/ReviewedRhpSources.cs', import.meta.url), 'utf8');
+    const tmc = manifest.split('new("tmc-transformers-india-limited-ipo",')[1].split('new("')[0];
+    const digest = tmc.match(/"([0-9a-f]{64})"/)[1];
+    assert.ok(restore.includes("if: matrix.status == 'financials' || matrix.status == 'financials-three-sources'\n"));
+    assert.ok(restore.includes("key: reviewed-tmc-v1-${{ hashFiles('src/IPOOnly.Scheduler/Financials/ReviewedRhpSources.cs') }}"));
+    assert.ok(save.includes("if: success() && github.event_name == 'workflow_dispatch' && matrix.status == 'financials-three-sources' && steps.tmc-pdf.outputs.cache-hit != 'true'\n"));
+    assert.ok(save.includes('key: ${{ steps.tmc-pdf.outputs.cache-primary-key }}'));
+    for (const block of [restore, save]) {
+      assert.deepEqual(block.split('\n').filter(line => line.includes('path:')).map(s => s.trim()),
+        ['path: ${{ runner.temp }}/reviewed-public-pdfs/' + digest + '.pdf']);
+      assert.doesNotMatch(block, /restore-keys|continue-on-error|secrets\.|actions: write|\*|\.env|\.dump/);
+    }
+    assert.ok(source.indexOf('Save accepted TMC prospectus') > source.indexOf('bash ../scripts/financials-three-sources.sh'));
+  });
+}

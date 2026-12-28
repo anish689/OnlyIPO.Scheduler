@@ -69,6 +69,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+      - name: Restore reviewed TMC prospectus
+        if: matrix.status == 'financials' || matrix.status == 'financials-three-sources'
+        id: tmc-pdf
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/reviewed-public-pdfs/42eda99f00920fa1a27212fb8e0df80405d21d0c29e3e4927c6791c1162954b1.pdf
+          key: reviewed-tmc-v1-${{ hashFiles('src/IPOOnly.Scheduler/Financials/ReviewedRhpSources.cs') }}
       - name: Restore reviewed public PDFs
         if: matrix.status == 'financials' || matrix.status == 'financials-audited-sources'
         id: reviewed-pdfs
@@ -125,6 +132,12 @@ jobs:
             financials-three-sources) bash ../scripts/financials-three-sources.sh ;;
             *) echo 'Unsupported task'; exit 1 ;;
           esac
+      - name: Save accepted TMC prospectus
+        if: success() && github.event_name == 'workflow_dispatch' && matrix.status == 'financials-three-sources' && steps.tmc-pdf.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ runner.temp }}/reviewed-public-pdfs/42eda99f00920fa1a27212fb8e0df80405d21d0c29e3e4927c6791c1162954b1.pdf
+          key: ${{ steps.tmc-pdf.outputs.cache-primary-key }}
       - name: Save accepted public PDFs
         if: success() && matrix.status == 'financials-audited-sources' && steps.reviewed-pdfs.outputs.cache-hit != 'true'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
