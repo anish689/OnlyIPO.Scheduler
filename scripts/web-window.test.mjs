@@ -9,8 +9,8 @@ const env = { GITHUB_REF:'refs/heads/main', GITHUB_REPOSITORY:'anish689/OnlyIPO.
   GITHUB_RUN_ID:'123', GITHUB_EVENT_NAME:'workflow_dispatch', GITHUB_RUN_ATTEMPT:'1',
   REQUESTED_REVISION:revision, SEO_APPROVED_COMMIT:revision, SEO_CANONICAL_PUBLICATION_ENABLED:'true' };
 
-test('the GitHub timer can align once to 00:01 IST with no early, stale or annual run',()=>{
-  assert.equal(iso(opens),'2026-12-29T18:31:00.000Z');
+test('the GitHub timer can align once to 04:08 IST with no early, stale or annual run',()=>{
+  assert.equal(iso(opens),'2026-12-29T22:38:00.000Z');
   assert.equal(windowDelay(opens-300_000),300_000);
   assert.equal(windowDelay(opens),0);
   assert.equal(windowDelay(opens+10_000),0);
@@ -30,7 +30,7 @@ test('the approval covers one ledger snapshot and checks both budgets without co
   const state=initialState();
   for(const environment of ['staging','production']){
     for(let index=0;index<3;index++)state.attempts.push({environment,at:iso(opens-3600000*(index+1))});
-    state.attempts.push({environment,at:'2026-12-27T22:34:54.162Z'});
+    state.attempts.push({environment,at:'2026-12-28T22:36:11.414Z'});
   }
   const copy=structuredClone(state);
   preflight(env,state,reviewedLedger,opens);

@@ -16,19 +16,35 @@ export async function browse(browser, site, width, height, prefix) {
   const mobile = width < 1000;
   const context = await browser.newContext({viewport:{width,height},isMobile:mobile,hasTouch:mobile,
     timezoneId:'Asia/Kolkata',serviceWorkers:'block'});
-  let step='initial HTML', failed=false, calls=0;
+  let step='initial HTML', failed=false, calls=0, home=0, allotments=0, sessionsSeen=0;
+  let firstError='none';
   try {
     const page=await context.newPage();
     page.setDefaultTimeout(12000);
-    page.on('pageerror',()=>{failed=true;});
+    page.on('pageerror',()=>{if (!failed) firstError='page error'; failed=true;});
     page.on('response',r=>{
       const url=new URL(r.url());
-      if (r.status()===429 || (publicPaths.has(url.pathname) && r.status()>=400)) failed=true;
+      if (r.status()===429 || (publicPaths.has(url.pathname) && r.status()>=400)) {
+        if (!failed) firstError=(publicPaths.has(url.pathname)?url.pathname:'other')+' HTTP '+r.status();
+        failed=true;
+      }
     });
     await context.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
       if (failed) return route.abort();
       const same=url.origin===origin;
+      if (same || url.origin===api) {
+        if (url.pathname==='/api/v1/home') home++;
+        if (url.pathname==='/api/v1/allotments') allotments++;
+        if (sessions.has(url.pathname)) {
+          sessionsSeen++;
+          if (site==='production') {
+            failed=true;
+            firstError='unexpected session request';
+            return route.abort();
+          }
+        }
+      }
       if (same && req.method()==='GET' && !url.pathname.startsWith('/api/')) return route.continue();
       if ((same || url.origin===api) && req.method()==='GET' && publicPaths.has(url.pathname) && ++calls<=15)
         return route.continue();
@@ -57,6 +73,18 @@ export async function browse(browser, site, width, height, prefix) {
     await page.locator('.landingHero [role="option"]').first().waitFor();
     assert.equal(await input.inputValue(),'India');
     await input.press('Escape');
+    step='guest account controls';
+    if (site==='staging') {
+      const menu='header .mobileAccountMenu summary:visible';
+      const compact=await page.locator(menu).isVisible();
+      if (compact) await tap(menu);
+      for (const path of ['/login','/register'])
+        await page.locator('header a[href="'+prefix+path+'"]:visible').first().waitFor();
+      if (compact) await tap(menu);
+    } else {
+      assert.equal(await page.locator('header a[href$="/login"],header a[href$="/register"],header a[href$="/account"]').count(),0);
+    }
+    assert.equal(home,1);
     step='offer isolation';
     const header=page.locator('header .plusSubscribe');
     await header.waitFor({state:'visible'});
@@ -139,9 +167,11 @@ export async function browse(browser, site, width, height, prefix) {
       await layout();
     }
     console.log(site,width,height,prefix||'en','passed, recovery link',recovery?'visible':'closed');
-  } catch {
+  } catch (error) {
     // Never include URLs with query data, raw page text, browser traces or credentials.
-    throw new Error([site,width,height,prefix||'en','failed at',step].join(' '));
+    throw new Error([site,width,height,prefix||'en','failed at',step,
+      error?.name==='TimeoutError'?'timeout':'check failed',firstError,
+      'home',home,'allotments',allotments,'session probes',sessionsSeen].join(' '));
   } finally {await context.close();}
 }
 

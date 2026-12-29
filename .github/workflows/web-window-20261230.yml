@@ -1,4 +1,4 @@
-name: YourIPO web release on 30 December at 00:01 IST
+name: YourIPO web release on 30 December at 04:08 IST
 
 on:
   workflow_dispatch:
