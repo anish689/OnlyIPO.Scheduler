@@ -3,11 +3,11 @@ import { pathToFileURL } from 'node:url';
 import { publishSeo } from './publish-seo.mjs';
 import { reserveAttempt, REPOSITORY } from './seo-publication-policy.mjs';
 
-export const revision = 'c65713a8a811d2c7afa94ec6c0b9d825e617141e';
-export const opens = Date.parse('2026-12-30T00:01:00+05:30');
+export const revision = 'a940e81c9f844c485b0e60bb533f910d5b32315d';
+export const opens = Date.parse('2026-12-30T04:08:00+05:30');
 const minute = 60_000;
 // A delayed regular build or another dispatch invalidates this single-use approval.
-export const reviewedLedger = '674fcb53ab602f643b81dd5b755693191668bacf';
+export const reviewedLedger = '30855aa4a98e5723669e52f14754e1be66baa044';
 
 export function windowDelay(now) {
   if (!Number.isFinite(now) || now < opens-10*minute || now >= opens+20*minute)
