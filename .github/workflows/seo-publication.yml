@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: Staging, staging then production, or the single approved public plan update
+        description: Validate staging only, or validate staging then publish production
         type: choice
-        options: [staging, both, catalogue-54a1623]
+        options: [staging, both]
         default: staging
         required: true
   schedule:
@@ -40,7 +40,7 @@ jobs:
           node-version: '22'
       - name: Test fixed-target publication safeguards
         run: node --test scripts/seo-publication.test.mjs
-      - name: Publish with the approved revision and target checks
+      - name: Publish approved data with staging acceptance first
         env:
           SEO_PUBLICATION_TARGET: ${{ github.event_name == 'schedule' && 'both' || inputs.target }}
           SEO_PLUS_RELEASE_SHA: ${{ vars.SEO_PLUS_RELEASE_SHA }}
