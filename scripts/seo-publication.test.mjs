@@ -88,7 +88,7 @@ function simulator(options={}) {
     });
   };
   return {trace,get state(){return state;},run:()=>publishSeo({environment:options.environment??'both',commit,runId,
-    plusSha:options.plusSha,canonicalSeo:options.canonicalSeo===true,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>now,sleep:async ms=>{trace.push({method:"WAIT",path:"",ms});},log:()=>{}})};
+    requireStagingOffer:options.requireStagingOffer,plusSha:options.plusSha,canonicalSeo:options.canonicalSeo===true,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>now,sleep:async ms=>{trace.push({method:"WAIT",path:"",ms});},log:()=>{}})};
 }
 test('successful pipeline persists reservation before build, accepts staging then production',async()=>{
   const s=simulator();const result=await s.run();assert.deepEqual(result.map(r=>r.environment),['staging','production']);
@@ -259,4 +259,10 @@ test('incorrect staging price or live mode cannot start a build',async()=>{
     await assert.rejects(s.run(),/reviewed test offer/);
     assert.ok(s.trace.every(r=>r.method==='GET'));
   }
+});
+
+test('the guarded offer rollout requires staging test mode even before reservation',async()=>{
+  const s=simulator({requireStagingOffer:true});
+  await assert.rejects(s.run(),/required staging test offer/);
+  assert.ok(s.trace.every(r=>r.method==='GET'));
 });

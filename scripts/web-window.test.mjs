@@ -9,8 +9,8 @@ const env = { GITHUB_REF:'refs/heads/main', GITHUB_REPOSITORY:'anish689/OnlyIPO.
   GITHUB_RUN_ID:'123', GITHUB_EVENT_NAME:'workflow_dispatch', GITHUB_RUN_ATTEMPT:'1',
   REQUESTED_REVISION:revision, SEO_APPROVED_COMMIT:revision, SEO_CANONICAL_PUBLICATION_ENABLED:'true' };
 
-test('the GitHub timer can align once to 04:06 IST with no early, stale or annual run',()=>{
-  assert.equal(iso(opens),'2026-12-28T22:36:00.000Z');
+test('the GitHub timer can align once to 00:01 IST with no early, stale or annual run',()=>{
+  assert.equal(iso(opens),'2026-12-29T18:31:00.000Z');
   assert.equal(windowDelay(opens-300_000),300_000);
   assert.equal(windowDelay(opens),0);
   assert.equal(windowDelay(opens+10_000),0);
@@ -60,11 +60,11 @@ test('another dispatch invalidates approval before any provider request or state
 });
 
 test('one-shot workflow separates waiting, normal protected publication and unprivileged checks',()=>{
-  const text=readFileSync(new URL('../.github/workflows/web-window-20261229.yml',import.meta.url),'utf8');
+  const text=readFileSync(new URL('../.github/workflows/web-window-20261230.yml',import.meta.url),'utf8');
   const [timer,rest]=text.split('\n  publish:');
   const [publish,checks]=rest.split('\n  public-browser-checks:');
   assert.match(timer,/workflow_dispatch:/);
-  assert.match(timer,/environment: web-window-20261229/);
+  assert.match(timer,/environment: web-window-20261230/);
   assert.match(timer,/github.event.repository.private == false/);
   assert.doesNotMatch(text,/schedule:|pull_request|actions: write|upload-artifact|continue-on-error/);
   for(const part of [timer,checks])assert.doesNotMatch(part,/secrets\.|contents: write|environment: seo-publication/);

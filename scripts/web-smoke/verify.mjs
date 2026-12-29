@@ -50,6 +50,13 @@ export async function browse(browser, site, width, height, prefix) {
     assert.equal(response.status(),200);
     assert.equal(await page.locator('html').getAttribute('lang'),prefix?'hi':'en');
     await page.locator('.landingStats strong').first().filter({hasText:/\d/}).waitFor();
+    step='search suggestions';
+    const input=page.locator('.landingHero .ipoSearch input');
+    await tap('.landingHero .ipoSearch input');
+    await input.fill('India');
+    await page.locator('.landingHero [role="option"]').first().waitFor();
+    assert.equal(await input.inputValue(),'India');
+    await input.press('Escape');
     step='offer isolation';
     if (site==='staging') {
       await tap('.offerHanger');
@@ -64,12 +71,6 @@ export async function browse(browser, site, width, height, prefix) {
       assert.equal(await page.locator('.plusSubscribe,.offerHanger,.homeOffer').count(),0);
     }
     await layout();
-    step='search suggestions';
-    const input=page.locator('.landingHero .ipoSearch input');
-    await tap('.landingHero .ipoSearch input');
-    await input.fill('India');
-    await page.locator('.landingHero [role="option"]').first().waitFor();
-    await input.press('Escape');
     step='market filters';
     await tap('.landingActions .landingPrimary');
     await page.locator('.ipoBrowseDetails:visible').first().waitFor();
