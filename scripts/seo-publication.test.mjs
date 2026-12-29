@@ -23,7 +23,11 @@ const plusSettings = {
 };
 function simulator(options={}) {
   let state=options.state??initialState(),sha=0;
+  const commit=options.commit??'a'.repeat(40);
+  const now=options.at??Date.parse('2026-12-12T10:00:00Z');
+  const manifest=environment=>({version:1,environment,commit,runId,indexable:false,capturedAt:iso(now),validUntil:iso(now+8*3_600_000),sourceUpdatedAt:iso(now-3_600_000),counts:{openPages:5,upcomingPages:28,listedPages:16,allotmentPages:23}});
   const trace=[], records={staging:project('staging'),production:project('production')};
+  if (options.rollbackId) records.production.canonical_deployment.id=options.rollbackId;
   if (options.displayPlan) records.production.deployment_configs.production.env_vars.PRODUCTION_PLUS_OFFER_PAISE={value:options.displayPlan};
   if(options.testOffer)Object.assign(records.staging.deployment_configs.production.env_vars,{
     VITE_MEMBERSHIP_ENABLED:{value:'true'},VITE_MEMBERSHIP_EARLY_BIRD_PAISE:{value:options.price??'14900'},
@@ -41,6 +45,11 @@ function simulator(options={}) {
   const reply=data=>Response.json(data);
   const fetchImpl=async(input,init={})=>{
     const url=new URL(input),method=init.method??'GET';trace.push({host:url.hostname,path:url.pathname,method});
+    if(url.hostname==='youripo-production-api.onrender.com'){
+      assert.equal(url.pathname,'/health');
+      assert.equal(init.headers,undefined);
+      return new Response('Healthy',{status:options.health??200});
+    }
     if(url.hostname==='onlyipo-staging-api.onrender.com') {
       assert.equal(input,'https://onlyipo-staging-api.onrender.com/health');
       assert.equal(init.headers,undefined);
@@ -50,9 +59,9 @@ function simulator(options={}) {
     }
     if(url.hostname==='api.github.com') {
       if(options.stateMissing)return new Response('',{status:404});
-      if(method==='GET')return reply({sha:String(sha),content:Buffer.from(JSON.stringify(state)).toString('base64')});
+      if(method==='GET')return reply({sha:sha===0 && options.ledger?options.ledger:String(sha),content:Buffer.from(JSON.stringify(state)).toString('base64')});
       const body=JSON.parse(init.body);
-      if(options.conflict || body.sha!==String(sha))return new Response('',{status:409});
+      if(options.conflict || body.sha!==(sha===0 && options.ledger?options.ledger:String(sha)))return new Response('',{status:409});
       state=JSON.parse(Buffer.from(body.content,'base64'));sha++;return reply({content:{sha:String(sha)}});
     }
     const canonical=url.hostname==='youripo.in';
@@ -78,7 +87,7 @@ function simulator(options={}) {
       return reply({success:true,result});
     }
     if(url.pathname==='/seo-publication.json')return reply({
-      ...manifest(environment),
+      ...manifest(environment),commit,
       release: environment==='production' && options.plus && !options.wrongMode ? 'plus' : undefined, indexable: options.badManifest || (environment==='production' && (options.projectCanonicalSeo || options.plus)) || false
     });
     if(url.pathname==='/robots.txt')return new Response(canonical
@@ -98,7 +107,7 @@ function simulator(options={}) {
     });
   };
   return {trace,get state(){return state;},run:()=>publishSeo({environment:options.environment??'both',commit,runId,
-    requireOffers:options.requireOffers,plusSha:options.plusSha,canonicalSeo:options.canonicalSeo===true,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>now,sleep:async ms=>{trace.push({method:"WAIT",path:"",ms});},log:()=>{}})};
+    context:options.context,requireOffers:options.requireOffers,plusSha:options.plusSha,canonicalSeo:options.canonicalSeo===true,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>options.at??now,sleep:async ms=>{trace.push({method:"WAIT",path:"",ms});},log:()=>{}})};
 }
 test('successful pipeline persists reservation before build, accepts staging then production',async()=>{
   const s=simulator();const result=await s.run();assert.deepEqual(result.map(r=>r.environment),['staging','production']);
@@ -316,4 +325,48 @@ test('neither a missing public price nor a mismatched offer is eligible for prom
   const bad=simulator({...publicPlan,fault:{host:'youripo.in',path:'/hi/',missingOffer:true}});
   await assert.rejects(bad.run(),/publicPlan/);
   assert.equal(bad.state.environments.production.rollback,'verified');
+});
+
+function singleOptions(){
+  const state=initialState(), rollbackId='87eaf959-9a78-4049-9609-ff6bbae03026';
+  const at=Date.parse('2026-12-29T08:15:00Z');
+  state.environments.production.lastSuccess={deployment:rollbackId};
+  state.environments.production.lastOutcome='accepted';
+  state.attempts=Array.from({length:4},()=>({environment:'staging',at:iso(at-60000)}));
+  return {...publicPlan,state,rollbackId,at,environment:'catalogue-54a1623',
+    commit:'54a162330ef2e97b6d6feb45b3be45ab8ce0d525',ledger:'dbdf5383bc49d7f17667d850a981f94d35c6ca47',
+    context:{GITHUB_REPOSITORY:'anish689/OnlyIPO.Scheduler',GITHUB_REF:'refs/heads/main',GITHUB_EVENT_NAME:'workflow_dispatch',
+      GITHUB_RUN_ATTEMPT:'1',GITHUB_RUN_ID:runId}};
+}
+test('catalogue update consumes only one production attempt and preserves staging',async()=>{
+  const opts=singleOptions(), before=structuredClone(opts.state), s=simulator(opts);
+  assert.deepEqual((await s.run()).map(x=>x.environment),['production']);
+  assert.deepEqual(s.state.environments.staging,before.environments.staging);
+  assert.deepEqual(s.state.attempts.slice(0,4),before.attempts);
+  assert.equal(s.state.attempts.length,5);
+  assert.equal(s.state.attempts[4].environment,'production');
+  assert.equal(s.trace.filter(x=>x.method==='POST').length,1);
+  assert.ok(s.trace.every(x=>!x.path.includes('youripo-staging')&&!x.host?.includes('staging')));
+});
+test('one-off cannot be reused, scheduled, diverted to live sales or run on incompatible state',async()=>{
+  const opts=singleOptions();
+  for(const override of [{context:{...opts.context,GITHUB_EVENT_NAME:'schedule'}},{context:{...opts.context,GITHUB_RUN_ATTEMPT:'2'}},
+    {context:{...opts.context,GITHUB_REF:'refs/heads/dev'}},{ledger:'changed'},{commit:'b'.repeat(40)},
+    {canonicalSeo:false},{plusSha:opts.commit},{at:opts.at+7200000},{requireOffers:false},
+    {rollbackId:'changed'},{displayPlan:undefined},{health:429},{environment:'production'}]){
+    const s=simulator({...opts,...override});await assert.rejects(s.run());
+    assert.ok(s.trace.every(x=>x.method==='GET'));
+  }
+  for(const flag of [{needsReview:true},{active:{}},{retryAfter:iso(opts.at+1)},{}]){
+    const input=singleOptions();
+    Object.assign(input.state.environments.production,flag);
+    if(!Object.keys(flag).length)input.state.attempts.push(...input.state.attempts.map(x=>({...x,environment:'production'})));
+    const s=simulator(input);await assert.rejects(s.run());assert.ok(s.trace.every(x=>x.method==='GET'));
+  }
+});
+test('failed production language acceptance rolls back and records the attempt',async()=>{
+  const s=simulator({...singleOptions(),fault:{host:'youripo.in',path:'/hi/',missingOffer:true}});
+  await assert.rejects(s.run(),/publicPlan/);
+  assert.equal(s.state.environments.production.rollback,'verified');
+  assert.equal(s.state.attempts.length,5);
 });
