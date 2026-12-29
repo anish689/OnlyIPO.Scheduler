@@ -104,8 +104,31 @@ export async function browse(browser, site, width, height, prefix) {
     await tap('header a[href="'+prefix+'/ipos"]:visible');
     await tap('.ipoBrowseDetails:visible');
     await page.waitForURL(url=>url.pathname===prefix+'/login');
-    await page.locator('input[type="password"]').first().waitFor();
-    await layout();
+    if (site==='staging') {
+      await page.locator('.authForm input[type="password"]').first().waitFor();
+      await page.locator('.authForm input[type="email"]').first().waitFor();
+      await layout();
+    } else {
+      // The approved catalogue build must explain the gate before collecting credentials.
+      for (const [route,title] of [
+        ['/login',prefix?'अभी साइन इन नहीं कर सकते':'Sign-in isn’t open yet'],
+        ['/register',prefix?'अभी नया खाता नहीं बना सकते':'Registration isn’t open yet']
+      ]) {
+        step='closed account page '+route;
+        if (route==='/register') {
+          const response=await page.goto(origin+prefix+route,{waitUntil:'domcontentloaded',timeout:25000});
+          assert.equal(response.status(),200);
+          assert.equal(new URL(page.url()).pathname,prefix+route);
+        }
+        const panel=page.locator('.accountUnavailable');
+        await panel.getByRole('heading',{name:title,exact:true}).waitFor();
+        for (const path of ['/ipos','/allotments'])
+          await panel.locator('a[href="'+prefix+path+'"]').waitFor();
+        assert.equal(await page.locator('.authPage :is(form,input,iframe),a[href$="/forgot-password"]').count(),0);
+        assert.equal(await page.locator('header a[href$="/login"],header a[href$="/register"]').count(),0);
+        await layout();
+      }
+    }
     step='recovery access';
     const recovery=await page.locator('a[href$="/forgot-password"]').count()>0;
     assert.equal(recovery,site==='staging');
