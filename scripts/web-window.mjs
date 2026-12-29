@@ -7,7 +7,7 @@ export const revision = '54a162330ef2e97b6d6feb45b3be45ab8ce0d525';
 export const opens = Date.parse('2026-12-30T00:01:00+05:30');
 const minute = 60_000;
 // A delayed regular build or another dispatch invalidates this single-use approval.
-export const reviewedLedger = 'dbdf5383bc49d7f17667d850a981f94d35c6ca47';
+export const reviewedLedger = '674fcb53ab602f643b81dd5b755693191668bacf';
 
 export function windowDelay(now) {
   if (!Number.isFinite(now) || now < opens-10*minute || now >= opens+20*minute)

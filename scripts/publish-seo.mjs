@@ -3,29 +3,10 @@ import { pathToFileURL } from 'node:url';
 import { ACCOUNT, REPOSITORY, STATE_BRANCH, STATE_PATH, projects, validateState, reserveAttempt,
   captureResult, canReuse, validateManifest, validateProject, unchangedProjectSettings, iso } from './seo-publication-policy.mjs';
 
-// Owner-approved exception for one gated public UI update. No general production selector.
-const singleTarget='catalogue-54a1623';
-const approvedSite='54a162330ef2e97b6d6feb45b3be45ab8ce0d525';
-const sourceLedger='dbdf5383bc49d7f17667d850a981f94d35c6ca47';
-const rollbackId='87eaf959-9a78-4049-9609-ff6bbae03026';
-
-function authorizeCatalogue({context,commit,runId,canonicalSeo,plusSha,requireOffers,state,sha,at}) {
-  if (context.GITHUB_REPOSITORY!==REPOSITORY || context.GITHUB_REF!=='refs/heads/main' ||
-      context.GITHUB_EVENT_NAME!=='workflow_dispatch' || context.GITHUB_RUN_ATTEMPT!=='1' ||
-      context.GITHUB_RUN_ID!==runId || commit!==approvedSite || !canonicalSeo || plusSha || !requireOffers ||
-      sha!==sourceLedger || !Number.isFinite(at) || at<Date.parse('2026-12-29T07:48:00Z') || at>=Date.parse('2026-12-29T10:00:00Z') ||
-      state.environments.production.lastSuccess?.deployment!==rollbackId ||
-      state.environments.production.lastOutcome!=='accepted' ||
-      Object.values(state.environments).some(e=>e.active || e.needsReview))
-    throw new Error('One-time production catalogue authorization is absent or expired.');
-  reserveAttempt(state,'production',commit,runId,at);
-}
-
 export async function publishSeo({ environment='both', commit, runId, githubToken, cloudflareToken,
-  canonicalSeo=false, plusSha='', requireOffers=false, context=process.env, preflight, fetchImpl=globalThis.fetch, now=()=>Date.now(),
+  canonicalSeo=false, plusSha='', requireOffers=false, preflight, fetchImpl=globalThis.fetch, now=()=>Date.now(),
   sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)), log=console.log }={}) {
-  const single=environment===singleTarget;
-  if(!['staging','both',singleTarget].includes(environment) || !/^[a-f0-9]{40}$/.test(commit??'') || !/^\d+$/.test(runId??'') || !githubToken || !cloudflareToken)
+  if(!['staging','both'].includes(environment) || !/^[a-f0-9]{40}$/.test(commit??'') || !/^\d+$/.test(runId??'') || !githubToken || !cloudflareToken)
     throw new Error('Missing or invalid publication configuration.');
   if (environment==='both' && plusSha && (plusSha !== commit || !canonicalSeo))
     throw new Error('Plus approval must match the canonical production commit.');
@@ -45,7 +26,6 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
   let state=validateState(JSON.parse(Buffer.from(stored.content,'base64').toString('utf8')));
   // The one-time window checks the same ledger version used by the first conditional write.
   if (preflight) preflight(state,stored.sha,now());
-  if (single) authorizeCatalogue({context,commit,runId,canonicalSeo,plusSha,requireOffers,state,sha:stored.sha,at:now()});
   async function save(next) {
     validateState(next);
     const result=await gh(`/contents/${STATE_PATH}`,'PUT',{branch:STATE_BRANCH,sha:stored.sha,
@@ -111,7 +91,7 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
       throw new Error('Private routes must remain excluded from search.');
   }
   const results=[];
-  for(const target of single?['production']:environment==='both'?['staging','production']:['staging']) {
+  for(const target of environment==='both'?['staging','production']:['staging']) {
     const indexable=canonicalSeo && target==='production';
     const approvedPlus = target==='production' ? plusSha : '';
     const release = approvedPlus ? 'plus' : undefined;
@@ -128,16 +108,6 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
     const displayPlan=target==='production' && vars.PRODUCTION_PLUS_OFFER_PAISE?.value==='14900';
     if (target==='production' && requireOffers && !approvedPlus && !displayPlan)
       throw new Error('Expected the production plan with enrollment closed.');
-    if (single) {
-      if(project.canonical_deployment?.id!==rollbackId || !displayPlan)
-        throw new Error('Production rollback target or plan changed.');
-      const response=await fetchImpl('https://youripo-production-api.onrender.com/health',{
-        method:'GET',redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(30_000)
-      });
-      if (response.status!==200 || response.headers.has('Retry-After') || (await response.text()).trim()!=='Healthy')
-        throw new Error('Production is not ready. No publication reserved.');
-      authorizeCatalogue({context,commit,runId,canonicalSeo,plusSha,requireOffers,state,sha:stored.sha,at:now()});
-    }
     const last=state.environments[target].lastSuccess;
     const sameOffer=target==='staging' ? (last?.stagingOffer===true)===stagingOffer
       : (last?.displayPlan===true)===displayPlan;
