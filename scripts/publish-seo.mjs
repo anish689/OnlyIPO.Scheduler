@@ -34,29 +34,35 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
   }
   async function hosted(environment,path,canonical=false) {
     const host=canonical?'youripo.in':`${projects[environment]}.pages.dev`;
-    return fetchImpl(`https://${host}${path}`,{headers:{Accept:path.endsWith('.json')?'application/json':'text/html'},redirect:'manual',credentials:'omit',signal:AbortSignal.timeout(30_000)});
+    return fetchImpl(`https://${host}${path}`,{cache:'no-store',headers:{'Cache-Control':'no-cache',Accept:path.endsWith('.json')?'application/json':'text/html'},redirect:'manual',credentials:'omit',signal:AbortSignal.timeout(30_000)});
   }
-  async function checkPages(environment) {
+  async function checkPages(environment,manifest,canonical=false) {
     for(const path of ['/','/hi/','/ipos','/hi/ipos','/allotments','/hi/allotments']) {
-      const response=await hosted(environment,path),html=await response.text();
-      if(response.status!==200 || !response.headers.get('X-Robots-Tag')?.includes('noindex') ||
-        !html.includes(`lang="${path.startsWith('/hi')?'hi':'en'}"`) || !html.includes('id="seo-query-state"') ||
-        !/<meta[^>]+name="seo-snapshot-valid-until"/.test(html))throw new Error('Hosted page/language/data/robots acceptance failed.');
+      const label=canonical?'Canonical public page':'Hosted page';
+      const where=`${label} ${environment} ${path}`;
+      const response=await hosted(environment,path,canonical);
+      if(response.status!==200)throw new Error(`${where} HTTP ${response.status}.`);
+      const html=await response.text();
+      const robots=response.headers.get('X-Robots-Tag');
+      const expiry=html.match(/<meta[^>]*name="seo-snapshot-valid-until"[^>]*content="([^"]+)"/i)?.[1];
+      const checks={
+        robots:canonical ? robots==='index,follow' : robots?.includes('noindex'),
+        language:html.includes(`<html lang="${path.startsWith('/hi')?'hi':'en'}"`),
+        data:html.includes('id="seo-query-state"'),
+        expiry:expiry===manifest.validUntil && Date.parse(expiry)>now(),
+        canonical:!canonical || html.includes(`<link rel="canonical" href="https://youripo.in${path}">`)
+      };
+      // Only report fixed paths and check names. Never include response data.
+      const failed=Object.keys(checks).filter(key=>!checks[key]);
+      if(failed.length)throw new Error(`${where} HTTP 200 failed ${failed.join(', ')}.`);
     }
+    if(canonical)return checkCanonicalResources(environment);
     const robots=await hosted(environment,'/robots.txt');
     if(robots.status!==200 || !(await robots.text()).includes('Disallow: /'))throw new Error('Preview crawler protection changed.');
     const missing=await hosted(environment,'/hi/seo-publication-missing-page');
     if(missing.status!==404)throw new Error('Hosted Hindi 404 acceptance failed.');
   }
-  async function checkCanonicalPages(environment) {
-    for (const path of ['/', '/hi/', '/ipos', '/allotments']) {
-      const page=await hosted(environment,path,true);
-      const html=await page.text();
-      if (page.status!==200 || page.headers.get('X-Robots-Tag')!=='index,follow'
-          || !html.includes(`<link rel="canonical" href="https://youripo.in${path}">`)) {
-        throw new Error('Canonical public page, robots or metadata check failed.');
-      }
-    }
+  async function checkCanonicalResources(environment) {
     const robots=await hosted(environment,'/robots.txt',true);
     const rules=await robots.text();
     if (robots.status!==200 || !rules.includes('Allow: /') || rules.includes('Disallow: /')
@@ -81,7 +87,8 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
       const response=await hosted(target,'/seo-publication.json');
       const live=response.ok?await response.json():null;
       if(canReuse(live,target,commit,now(),indexable,release) && live.runId===last.runId) {
-        if (indexable) await checkCanonicalPages(target);
+        await checkPages(target,live);
+        if (indexable) await checkPages(target,live,true);
         results.push({environment:target,outcome:'reused-fresh-accepted-publication',commit,validUntil:live.validUntil});
         continue;
       }
@@ -113,11 +120,14 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
       if(deployment.latest_stage?.name!=='deploy' || deployment.latest_stage?.status!=='success' || result?.outcome!=='prepared')
         throw new Error('Native build failed, timed out or lacks capture evidence; no retry.');
       if(deployment.deployment_trigger?.metadata?.commit_hash!==commit)throw new Error('Deployed revision differs from approval.');
+      // A successful native build can precede propagation to the site's aliases.
+      // Wait once before the first read. No retries or extra build reservations.
+      await sleep(60_000);
       const response=await hosted(target,'/seo-publication.json');
-      if(response.status!==200)throw new Error('Publication manifest unavailable.');
+      if(response.status!==200)throw new Error(`Publication manifest ${target} HTTP ${response.status}.`);
       const manifest=validateManifest(await response.json(),target,commit,runId,now(),indexable,release);
-      await checkPages(target);
-      if (indexable) await checkCanonicalPages(target);
+      await checkPages(target,manifest);
+      if (indexable) await checkPages(target,manifest,true);
       const next=structuredClone(state);
       next.environments[target]={retryAfter:iso(now()),lastSuccess:{...manifest,deployment:deployment.id},lastOutcome:'accepted'};
       await save(next);
