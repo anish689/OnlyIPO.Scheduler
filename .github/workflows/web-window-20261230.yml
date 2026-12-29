@@ -1,4 +1,4 @@
-name: YourIPO web release on 29 December at 04:06 IST
+name: YourIPO web release on 30 December at 00:01 IST
 
 on:
   workflow_dispatch:
@@ -19,7 +19,7 @@ jobs:
       github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
       vars.SEO_PUBLICATION_ENABLED == 'true' && vars.SEO_PUBLICATION_SCHEDULE_ENABLED == 'true' &&
       inputs.revision == vars.SEO_APPROVED_COMMIT
-    environment: web-window-20261229
+    environment: web-window-20261230
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

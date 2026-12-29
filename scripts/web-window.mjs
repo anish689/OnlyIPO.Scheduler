@@ -3,11 +3,11 @@ import { pathToFileURL } from 'node:url';
 import { publishSeo } from './publish-seo.mjs';
 import { reserveAttempt, REPOSITORY } from './seo-publication-policy.mjs';
 
-export const revision = '2d11aa8731dc3adba463b66380847ac14701fa4a';
-export const opens = Date.parse('2026-12-29T04:06:00+05:30');
+export const revision = '2e2bea0db81355b14460a1ae49d473b1850e198c';
+export const opens = Date.parse('2026-12-30T00:01:00+05:30');
 const minute = 60_000;
 // A delayed regular build or another dispatch invalidates this single-use approval.
-export const reviewedLedger = '8116afe5265fea72d4601dd24ff5dd7c0b23ee57';
+export const reviewedLedger = 'dbdf5383bc49d7f17667d850a981f94d35c6ca47';
 
 export function windowDelay(now) {
   if (!Number.isFinite(now) || now < opens-10*minute || now >= opens+20*minute)
@@ -39,7 +39,7 @@ async function run(mode, env) {
   }
   if (mode !== 'publish') throw new Error('Unknown operation.');
   const results = await publishSeo({
-    environment:'both', commit:revision, canonicalSeo:true,
+    environment:'both', commit:revision, canonicalSeo:true, requireStagingOffer:true,
     runId:env.GITHUB_RUN_ID, githubToken:env.GITHUB_TOKEN, cloudflareToken:env.CLOUDFLARE_API_TOKEN,
     preflight:(state,sha,now)=>preflight(env,state,sha,now)
   });

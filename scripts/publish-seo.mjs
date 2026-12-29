@@ -4,7 +4,7 @@ import { ACCOUNT, REPOSITORY, STATE_BRANCH, STATE_PATH, projects, validateState,
   captureResult, canReuse, validateManifest, validateProject, unchangedProjectSettings, iso } from './seo-publication-policy.mjs';
 
 export async function publishSeo({ environment='both', commit, runId, githubToken, cloudflareToken,
-  canonicalSeo=false, plusSha='', preflight, fetchImpl=globalThis.fetch, now=()=>Date.now(),
+  canonicalSeo=false, plusSha='', requireStagingOffer=false, preflight, fetchImpl=globalThis.fetch, now=()=>Date.now(),
   sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)), log=console.log }={}) {
   if(!['staging','both'].includes(environment) || !/^[a-f0-9]{40}$/.test(commit??'') || !/^\d+$/.test(runId??'') || !githubToken || !cloudflareToken)
     throw new Error('Missing or invalid publication configuration.');
@@ -93,6 +93,8 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
     // Read the approved Pages configuration. The publisher never sets these flags.
     const vars=project.deployment_configs.production.env_vars;
     const stagingOffer=target==='staging' && vars.VITE_MEMBERSHIP_ENABLED?.value==='true';
+    if(target==='staging' && requireStagingOffer && !stagingOffer)
+      throw new Error('The required staging test offer is unavailable.');
     if(stagingOffer && (vars.VITE_MEMBERSHIP_EARLY_BIRD_PAISE?.value!=='14900' ||
         vars.VITE_MEMBERSHIP_LIVE?.value==='true' || vars.PRODUCTION_MEMBERSHIP_LIVE_ENABLED?.value==='true'))
       throw new Error('Staging requires the reviewed test offer with live billing disabled.');
