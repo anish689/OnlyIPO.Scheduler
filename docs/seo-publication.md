@@ -14,6 +14,8 @@ After a successful build and commit check, the controller waits 60 seconds for t
 
 Use the fixed route, status and failed check names in the log to investigate. A working immutable preview alone cannot establish that the public host passed. Keep response bodies and cookies out of public logs.
 
+Staging test membership requires the saved staging Pages flags `VITE_MEMBERSHIP_ENABLED=true` and `VITE_MEMBERSHIP_EARLY_BIRD_PAISE=14900`. Live billing must stay disabled. A change in the staging offer invalidates reuse of the previous staging bundle and consumes a normal build slot. Both homepages must show the offer, prices and test notice. The publisher does not set the flags or grant Plus approval.
+
 ## Required configuration
 
 | Location | Setting | Purpose |

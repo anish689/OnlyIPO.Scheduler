@@ -36,7 +36,7 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
     const host=canonical?'youripo.in':`${projects[environment]}.pages.dev`;
     return fetchImpl(`https://${host}${path}`,{cache:'no-store',headers:{'Cache-Control':'no-cache',Accept:path.endsWith('.json')?'application/json':'text/html'},redirect:'manual',credentials:'omit',signal:AbortSignal.timeout(30_000)});
   }
-  async function checkPages(environment,manifest,canonical=false) {
+  async function checkPages(environment,manifest,canonical=false,stagingOffer=false) {
     for(const path of ['/','/hi/','/ipos','/hi/ipos','/allotments','/hi/allotments']) {
       const label=canonical?'Canonical public page':'Hosted page';
       const where=`${label} ${environment} ${path}`;
@@ -52,6 +52,13 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
         expiry:expiry===manifest.validUntil && Date.parse(expiry)>now(),
         canonical:!canonical || html.includes(`<link rel="canonical" href="https://youripo.in${path}">`)
       };
+      if(environment==='staging' && (path==='/' || path==='/hi/')) {
+        const offer=html.includes('class="offerHanger"');
+        checks.testOffer=stagingOffer
+          ? offer && html.includes('₹149') && html.includes('₹299') &&
+            html.includes(path==='/'?'No real charges':'पैसे नहीं कटेंगे')
+          : !offer;
+      }
       // Only report fixed paths and check names. Never include response data.
       const failed=Object.keys(checks).filter(key=>!checks[key]);
       if(failed.length)throw new Error(`${where} HTTP 200 failed ${failed.join(', ')}.`);
@@ -82,12 +89,20 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
     const approvedPlus = target==='production' ? plusSha : '';
     const release = approvedPlus ? 'plus' : undefined;
     const project=validateProject(await cf(target),target,indexable,approvedPlus);
+    // A test offer changes the staging bundle even for the same web commit.
+    // Read the approved Pages configuration. The publisher never sets these flags.
+    const vars=project.deployment_configs.production.env_vars;
+    const stagingOffer=target==='staging' && vars.VITE_MEMBERSHIP_ENABLED?.value==='true';
+    if(stagingOffer && (vars.VITE_MEMBERSHIP_EARLY_BIRD_PAISE?.value!=='14900' ||
+        vars.VITE_MEMBERSHIP_LIVE?.value==='true' || vars.PRODUCTION_MEMBERSHIP_LIVE_ENABLED?.value==='true'))
+      throw new Error('Staging requires the reviewed test offer with live billing disabled.');
     const last=state.environments[target].lastSuccess;
-    if(!state.environments[target].needsReview && canReuse(last,target,commit,now(),indexable,release)) {
+    const sameOffer=target!=='staging' || (last?.stagingOffer===true)===stagingOffer;
+    if(sameOffer && !state.environments[target].needsReview && canReuse(last,target,commit,now(),indexable,release)) {
       const response=await hosted(target,'/seo-publication.json');
       const live=response.ok?await response.json():null;
       if(canReuse(live,target,commit,now(),indexable,release) && live.runId===last.runId) {
-        await checkPages(target,live);
+        await checkPages(target,live,false,stagingOffer);
         if (indexable) await checkPages(target,live,true);
         results.push({environment:target,outcome:'reused-fresh-accepted-publication',commit,validUntil:live.validUntil});
         continue;
@@ -126,10 +141,10 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
       const response=await hosted(target,'/seo-publication.json');
       if(response.status!==200)throw new Error(`Publication manifest ${target} HTTP ${response.status}.`);
       const manifest=validateManifest(await response.json(),target,commit,runId,now(),indexable,release);
-      await checkPages(target,manifest);
+      await checkPages(target,manifest,false,stagingOffer);
       if (indexable) await checkPages(target,manifest,true);
       const next=structuredClone(state);
-      next.environments[target]={retryAfter:iso(now()),lastSuccess:{...manifest,deployment:deployment.id},lastOutcome:'accepted'};
+      next.environments[target]={retryAfter:iso(now()),lastSuccess:{...manifest,deployment:deployment.id,...(target==='staging'?{stagingOffer}:{})},lastOutcome:'accepted'};
       await save(next);
       accepted=true;
       const record={environment:target,outcome:'accepted',deployment:deployment.id,commit,counts:manifest.counts,sourceUpdatedAt:manifest.sourceUpdatedAt,validUntil:manifest.validUntil};

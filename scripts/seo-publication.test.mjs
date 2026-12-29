@@ -24,6 +24,10 @@ const plusSettings = {
 function simulator(options={}) {
   let state=options.state??initialState(),sha=0;
   const trace=[], records={staging:project('staging'),production:project('production')};
+  if(options.testOffer)Object.assign(records.staging.deployment_configs.production.env_vars,{
+    VITE_MEMBERSHIP_ENABLED:{value:'true'},VITE_MEMBERSHIP_EARLY_BIRD_PAISE:{value:options.price??'14900'},
+    VITE_MEMBERSHIP_LIVE:{value:options.live??'false'}
+  });
   if (options.projectCanonicalSeo) Object.assign(records.production.deployment_configs.production.env_vars, {
     PRODUCTION_CANONICAL_SEO_ENABLED: { value: 'true' },
     PRODUCTION_SITE_ORIGIN: { value: 'https://youripo.in' }
@@ -77,7 +81,9 @@ function simulator(options={}) {
     const fault=options.fault?.host===url.hostname && options.fault.path===url.pathname ? options.fault : {};
     const lang=fault.lang??(url.pathname.startsWith('/hi')?'hi':'en');
     const expires=fault.expiry??manifest(environment).validUntil;
-    return new Response(`<html lang="${lang}"><link rel="canonical" href="${url.href}"><meta name="seo-snapshot-valid-until" content="${expires}"><template id="seo-query-state"></template></html>`,{
+    const offer=environment==='staging' && options.testOffer && !fault.missingOffer
+      ? `<button class="offerHanger">₹149 ₹299 ${lang==='hi'?'पैसे नहीं कटेंगे':'No real charges'}</button>` : '';
+    return new Response(`<html lang="${lang}"><link rel="canonical" href="${url.href}"><meta name="seo-snapshot-valid-until" content="${expires}"><template id="seo-query-state"></template>${offer}</html>`,{
       status:fault.status??200,headers:{'X-Robots-Tag':indexable?'index,follow':'noindex,follow'}
     });
   };
@@ -229,4 +235,28 @@ test('Plus publisher rolls back on a mismatched manifest and respects the four-a
   const limited=simulator({...approvedPlus,state});
   await assert.rejects(limited.run(),/daily limit/);
   assert.ok(limited.trace.every(x=>x.method==='GET'));
+});
+
+test('adding a test offer rebuilds just staging once even with a fresh previous snapshot',async()=>{
+  const ready=simulator();await ready.run();
+  const first=simulator({state:ready.state,testOffer:true});
+  assert.deepEqual((await first.run()).map(r=>r.outcome),['accepted','reused-fresh-accepted-publication']);
+  assert.equal(first.state.environments.staging.lastSuccess.stagingOffer,true);
+  assert.ok(first.trace.every(r=>r.method==='GET'||!r.path.includes('youripo-production')));
+  const next=simulator({state:first.state,testOffer:true});
+  await next.run();
+  assert.ok(next.trace.every(r=>r.method==='GET'));
+});
+test('staging requires test offer and notice in both languages before production',async()=>{
+  const s=simulator({testOffer:true,fault:{host:'youripo-staging.pages.dev',path:'/hi/',missingOffer:true}});
+  await assert.rejects(s.run(),/failed testOffer/);
+  assert.equal(s.state.environments.staging.rollback,'verified');
+  assert.equal(s.state.attempts.length,1);
+});
+test('incorrect staging price or live mode cannot start a build',async()=>{
+  for(const opts of [{price:'29900'},{live:'true'}]) {
+    const s=simulator({testOffer:true,...opts});
+    await assert.rejects(s.run(),/reviewed test offer/);
+    assert.ok(s.trace.every(r=>r.method==='GET'));
+  }
 });
