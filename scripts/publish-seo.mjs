@@ -3,13 +3,42 @@ import { pathToFileURL } from 'node:url';
 import { ACCOUNT, REPOSITORY, STATE_BRANCH, STATE_PATH, projects, validateState, reserveAttempt,
   captureResult, canReuse, validateManifest, validateProject, unchangedProjectSettings, iso } from './seo-publication-policy.mjs';
 
+// Inspect server-rendered content on both aliases before accepting or reusing
+// a Plus deployment. A matching SHA can still be built with the wrong offer.
+export function liveOfferVisible(html, hindi) {
+  const prefix=hindi?'/hi':'';
+  return ['class="offerHanger"', 'class="plusSubscribe" href="'+prefix+'/account#membership"',
+    '<strong>₹149</strong>', '<s>₹299</s>', '₹150', hindi?'365 दिनों के लिए':'for 365 days',
+    hindi?'7 दिन मुफ़्त':'7 days free', 'href="'+prefix+'/terms#membership-policy"',
+    hindi?'सदस्यता लेने पर ही पैसे दें।':'Pay only if you choose to subscribe.'].every(text=>html.includes(text))
+    && !['No real charges','पैसे नहीं कटेंगे','Subscriptions are not open yet','अभी आप सदस्यता नहीं ले सकते',
+      'payment-simulator.'].some(text=>html.includes(text));
+}
+
+export function requestedOwnerCheck({REQUESTED_OWNER_CHECK: scope, APPROVED_OWNER_CHECK: approval}) {
+  if (!scope || scope === 'disabled') return '';
+  if (!['OwnerLogin', 'OwnerRecovery'].includes(scope) || !approval?.startsWith(scope + ':'))
+    throw new Error('Owner check requires a matching approval.');
+  return approval;
+}
+
 export async function publishSeo({ environment='both', commit, runId, githubToken, cloudflareToken,
-  canonicalSeo=false, plusSha='', requireOffers=false, preflight, fetchImpl=globalThis.fetch, now=()=>Date.now(),
+  canonicalSeo=false, plusSha='', ownerCheck='', context=process.env, requireOffers=false, preflight, fetchImpl=globalThis.fetch, now=()=>Date.now(),
   sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms)), log=console.log }={}) {
   if(!['staging','both'].includes(environment) || !/^[a-f0-9]{40}$/.test(commit??'') || !/^\d+$/.test(runId??'') || !githubToken || !cloudflareToken)
     throw new Error('Missing or invalid publication configuration.');
   if (environment==='both' && plusSha && (plusSha !== commit || !canonicalSeo))
     throw new Error('Plus approval must match the canonical production commit.');
+  if (ownerCheck) {
+    const remaining=Number(ownerCheck.split(':')[2])*1000-now();
+    if (environment!=='both' || !canonicalSeo || plusSha || !requireOffers ||
+        context.GITHUB_REPOSITORY!==REPOSITORY || context.GITHUB_REF!=='refs/heads/main' ||
+        context.GITHUB_EVENT_NAME!=='workflow_dispatch' || context.GITHUB_RUN_ATTEMPT!=='1' ||
+        context.GITHUB_RUN_ID!==runId || context.APPROVED_OWNER_CHECK!==ownerCheck ||
+        !/^(OwnerLogin|OwnerRecovery):[a-f0-9]{40}:\d{10}$/.test(ownerCheck) ||
+        ownerCheck.split(':')[1]!==commit || !(remaining>0 && remaining<=3600000))
+      throw new Error('Owner check requires current, matching manual approval on main.');
+  }
   async function request(base, path, token, method='GET', body) {
     const headers={Accept:'application/json',Authorization:`Bearer ${token}`};
     const isForm=body instanceof FormData;
@@ -59,6 +88,8 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
             html.includes(path==='/'?'No real charges':'पैसे नहीं कटेंगे')
           : !offer;
       }
+      if (environment==='production' && plusSha && (path==='/' || path==='/hi/'))
+        checks.liveOffer=liveOfferVisible(html,path==='/hi/');
       if (displayPlan && (path==='/' || path==='/hi/')) {
         const hindi=path==='/hi/';
         checks.publicPlan=html.includes('class="offerHanger"') && html.includes('₹149') && html.includes('₹299') &&
@@ -94,8 +125,9 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
   for(const target of environment==='both'?['staging','production']:['staging']) {
     const indexable=canonicalSeo && target==='production';
     const approvedPlus = target==='production' ? plusSha : '';
-    const release = approvedPlus ? 'plus' : undefined;
-    const project=validateProject(await cf(target),target,indexable,approvedPlus);
+    const acceptance = target==='production' ? ownerCheck : '';
+    const release = approvedPlus ? 'plus' : acceptance ? acceptance.split(':')[0] : undefined;
+    const project=validateProject(await cf(target),target,indexable,approvedPlus,acceptance,now());
     // A test offer changes the staging bundle even for the same web commit.
     // Read the approved Pages configuration. The publisher never sets these flags.
     const vars=project.deployment_configs.production.env_vars;
@@ -111,7 +143,7 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
     const last=state.environments[target].lastSuccess;
     const sameOffer=target==='staging' ? (last?.stagingOffer===true)===stagingOffer
       : (last?.displayPlan===true)===displayPlan;
-    if(sameOffer && !state.environments[target].needsReview && canReuse(last,target,commit,now(),indexable,release)) {
+    if(!acceptance && sameOffer && !state.environments[target].needsReview && canReuse(last,target,commit,now(),indexable,release)) {
       const response=await hosted(target,'/seo-publication.json');
       const live=response.ok?await response.json():null;
       if(canReuse(live,target,commit,now(),indexable,release) && live.runId===last.runId) {
@@ -143,7 +175,7 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
       const variables={SEO_PUBLICATION_APPROVED_SHA:commit,SEO_PUBLICATION_RUN_ID:runId,
         SEO_PUBLICATION_LEASE_UNTIL:iso(now()+25*60_000),SEO_CAPTURE_RETRY_AFTER:retryAfter};
       await cf(target,'','PATCH',{deployment_configs:{production:{env_vars:Object.fromEntries(Object.entries(variables).map(([key,value])=>[key,{type:'plain_text',value}]))}}});
-      const checked=validateProject(await cf(target),target,indexable,approvedPlus);
+      const checked=validateProject(await cf(target),target,indexable,approvedPlus,acceptance,now());
       if(unchangedProjectSettings(checked)!==unchangedProjectSettings(project))throw new Error('Unrelated provider configuration changed; stopped before build.');
       for(const [key,value] of Object.entries(variables))if(checked.deployment_configs.production.env_vars[key]?.value!==value)throw new Error('Publication lease configuration did not persist.');
       const body=new FormData();body.set('branch','main');
@@ -170,6 +202,7 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
       const manifest=validateManifest(await response.json(),target,commit,runId,now(),indexable,release);
       await checkPages(target,manifest,false,stagingOffer,displayPlan);
       if (indexable) await checkPages(target,manifest,true,false,displayPlan);
+      if (acceptance) validateProject(checked,target,indexable,approvedPlus,acceptance,now());
       const next=structuredClone(state);
       next.environments[target]={retryAfter:iso(now()),lastSuccess:{...manifest,deployment:deployment.id,...(target==='staging'?{stagingOffer}:{displayPlan})},lastOutcome:'accepted'};
       await save(next);
@@ -205,7 +238,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {
     const result=await publishSeo({environment:process.env.SEO_PUBLICATION_TARGET??'both',commit:process.env.SEO_APPROVED_COMMIT,
       runId:process.env.GITHUB_RUN_ID,githubToken:process.env.GITHUB_TOKEN,cloudflareToken:process.env.CLOUDFLARE_API_TOKEN,
-      requireOffers:true,plusSha:process.env.SEO_PLUS_RELEASE_SHA,canonicalSeo:process.env.SEO_CANONICAL_PUBLICATION_ENABLED==='true'});
+      requireOffers:true,ownerCheck:requestedOwnerCheck(process.env),plusSha:process.env.SEO_PLUS_RELEASE_SHA,canonicalSeo:process.env.SEO_CANONICAL_PUBLICATION_ENABLED==='true'});
     console.log(JSON.stringify({publication:'accepted',results:result}));
   }catch(error){console.error(error.message);process.exitCode=1;}
 }

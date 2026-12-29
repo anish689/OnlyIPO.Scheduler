@@ -9,6 +9,12 @@ on:
         options: [staging, both]
         default: staging
         required: true
+      owner_check:
+        description: Optional separately approved owner check
+        type: choice
+        options: [disabled, OwnerLogin, OwnerRecovery]
+        default: disabled
+        required: false
   schedule:
     # India 00:03 and 12:03. GitHub can delay or miss schedules; expiry stays enforced.
     - cron: '33 6,18 * * *'
@@ -43,6 +49,8 @@ jobs:
       - name: Publish approved data with staging acceptance first
         env:
           SEO_PUBLICATION_TARGET: ${{ github.event_name == 'schedule' && 'both' || inputs.target }}
+          REQUESTED_OWNER_CHECK: ${{ inputs.owner_check }}
+          APPROVED_OWNER_CHECK: ${{ vars.SEO_OWNER_CHECK }}
           SEO_PLUS_RELEASE_SHA: ${{ vars.SEO_PLUS_RELEASE_SHA }}
           SEO_APPROVED_COMMIT: ${{ vars.SEO_APPROVED_COMMIT }}
           SEO_CANONICAL_PUBLICATION_ENABLED: ${{ vars.SEO_CANONICAL_PUBLICATION_ENABLED }}
