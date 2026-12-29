@@ -1,0 +1,29 @@
+{
+  "conceptia-technologies-limited-ipo": {
+    "sourceUrl": "https://ipos.markets/api/v1/subscription/CONCEPTIA.json",
+    "reservationSource": "https://www.conceptia.in/wp-content/uploads/2026/12/Conceptia_RHP-19122026.pdf",
+    "anchorSource": "https://nsearchives.nseindia.com/content/ipo/ANCHOR_CONCEPTIA.zip",
+    "observation": {
+      "name": "Conceptia Technologies Limited",
+      "symbol": "CONCEPTIA",
+      "as_of": "2026-12-28T12:18:55Z",
+      "board": "sme",
+      "basis": "exact",
+      "source": "nse",
+      "total_bid": 64292800,
+      "total_offered": 1865600,
+      "total_times": 34.46,
+      "categories": {
+        "QIB": {
+          "bid": 4800
+        },
+        "NII": {
+          "bid": 21315200
+        },
+        "RII": {
+          "bid": 42972800
+        }
+      }
+    }
+  }
+}

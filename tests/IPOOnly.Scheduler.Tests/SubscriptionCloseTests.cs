@@ -92,6 +92,30 @@ public sealed class SubscriptionCloseTests
     }
 
     [Fact]
+    public void Conceptia_close_uses_exact_reservations_and_never_carries_counts_forward()
+    {
+        var day = new DateOnly(2026,12,28);
+        var issue = Sample with { Slug="conceptia-technologies-limited-ipo", Board="SME",
+            Company="Conceptia Technologies IPO", Lot=1600, Open=day, Close=day.AddDays(2) };
+        var book = ReviewedReservations.LastDatedBook(issue, day)!;
+        Assert.Equal(new DateTimeOffset(2026,12,28,12,18,55, TimeSpan.Zero),book.AsOf);
+        Assert.Equal(.01m,Math.Round(book.Qib!.Value,2));
+        Assert.Equal(56.93m,Math.Round(book.Nii,2));
+        Assert.Equal(49.55m,Math.Round(book.Retail,2));
+        Assert.Equal(34.46m,book.Total);
+        Assert.Null(ReviewedReservations.LastDatedBook(issue, day.AddDays(1)));
+        Assert.Null(ReviewedReservations.LastDatedBook(issue with { Lot=800 }, day));
+        Assert.Null(ReviewedReservations.LastDatedBook(issue with { Close=day.AddDays(1) }, day));
+        Assert.Null(ReviewedReservations.LastDatedBook(issue with { Board="Mainboard" }, day));
+        Assert.Null(ReviewedReservations.LastDatedBook(issue with { Company="Other IPO" }, day));
+        var otherSize=JsonSerializer.Deserialize<JsonElement>("""
+            {"symbol":"CONCEPTIA","total_bid":1600,"total_offered":160000,
+              "categories":{"QIB":{"bid":0},"NII":{"bid":0},"RII":{"bid":1600}}}
+            """);
+        Assert.Null(ReviewedReservations.Calculate(issue,otherSize,book.AsOf,.01m));
+    }
+
+    [Fact]
     public void Recovery_reads_only_the_last_close_and_keeps_schedule_guard()
     {
         var noon = new DateTimeOffset(2026,12,18,12,0,0, Reading.India);
