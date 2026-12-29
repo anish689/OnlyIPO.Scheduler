@@ -1,12 +1,18 @@
 # Fresh bilingual public-data publication
 
-Maintained operations guide. Owner: Stronghandz / release maintainer. Reviewed 12 December 2026. Tracks [issue117](https://github.com/anish689/OnlyIPO.Scheduler/issues/117) and [frontend issue218](https://github.com/anish689/only-ipo-web/issues/218). Implementation and manual/natural hosted acceptance are separate; consult the [release index](https://github.com/anish689/OnlyIPO/blob/main/docs/current-status.md) for observed state.
+Maintained operations guide. Owner: Stronghandz / release maintainer. Reviewed 29 December 2026. Tracks [issue117](https://github.com/anish689/OnlyIPO.Scheduler/issues/117) and [frontend issue218](https://github.com/anish689/only-ipo-web/issues/218). Implementation and manual/natural hosted acceptance are separate; consult the [release index](https://github.com/anish689/OnlyIPO/blob/main/docs/current-status.md) for observed state.
 
 ## Scope and architecture
 
 The public operations runner orchestrates the existing Cloudflare Git builds for `youripo-staging` and `youripo-production`. The private frontend repository stays within its existing Cloudflare Git integration. The controller has no database, account, email, broker or ingestion credentials. It never captures private data or stores snapshots in this repository. Native builds capture only anonymous public API data and render both English and Hindi before publication.
 
 The workflow runs only from main, in the `seo-publication` environment restricted to main. Its standard Ubuntu runner is free for this public repository. No artifacts or caches are uploaded. The native build command is `npm run build:seo:publication`, destination `dist`. Ordinary Git auto-deploy is disabled on both projects, and preview branches remain disabled. Environments keep their distinct identities and feature flags; code promotion never activates accounts, email, brokers, indexing or the final domain.
+
+## Checking the hosted pages
+
+After a successful build and commit check, the controller waits 60 seconds for the public hosts to update before making a single acceptance pass. It checks both languages on the home, IPO and allotment routes, including the HTML expiry against the manifest. Reusing a fresh manifest still requires passing these page checks. A failed staging check stops promotion. Newly built deployments retain the existing rollback, cooldown and attempt limits.
+
+Use the fixed route, status and failed check names in the log to investigate. A working immutable preview alone cannot establish that the public host passed. Keep response bodies and cookies out of public logs.
 
 ## Required configuration
 

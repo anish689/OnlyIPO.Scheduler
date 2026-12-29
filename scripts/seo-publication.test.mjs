@@ -73,19 +73,55 @@ function simulator(options={}) {
       ? 'User-agent: *\nAllow: /\nSitemap: https://youripo.in/sitemap.xml\n' : 'User-agent: *\nDisallow: /\n');
     if(url.pathname==='/sitemap.xml')return new Response('<urlset><url><loc>https://youripo.in/allotments</loc></url></urlset>');
     if(url.pathname.includes('missing-page'))return new Response('missing',{status:404});
-    if(canonical && url.pathname!=='/account')return new Response(`<link rel="canonical" href="${url.href}">`,{
-      headers:{'X-Robots-Tag':options.blockedCanonical?'noindex,follow':'index,follow'}
+    const indexable=canonical && url.pathname!=='/account' && !options.blockedCanonical;
+    const fault=options.fault?.host===url.hostname && options.fault.path===url.pathname ? options.fault : {};
+    const lang=fault.lang??(url.pathname.startsWith('/hi')?'hi':'en');
+    const expires=fault.expiry??manifest(environment).validUntil;
+    return new Response(`<html lang="${lang}"><link rel="canonical" href="${url.href}"><meta name="seo-snapshot-valid-until" content="${expires}"><template id="seo-query-state"></template></html>`,{
+      status:fault.status??200,headers:{'X-Robots-Tag':indexable?'index,follow':'noindex,follow'}
     });
-    return new Response(`<html lang="${url.pathname.startsWith('/hi')?'hi':'en'}"><meta name="seo-snapshot-valid-until" content="${iso(now+8*3_600_000)}"><template id="seo-query-state"></template></html>`,{headers:{'X-Robots-Tag':'noindex,follow'}});
   };
   return {trace,get state(){return state;},run:()=>publishSeo({environment:options.environment??'both',commit,runId,
-    plusSha:options.plusSha,canonicalSeo:options.canonicalSeo===true,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>now,sleep:async()=>{},log:()=>{}})};
+    plusSha:options.plusSha,canonicalSeo:options.canonicalSeo===true,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>now,sleep:async ms=>{trace.push({method:"WAIT",path:"",ms});},log:()=>{}})};
 }
 test('successful pipeline persists reservation before build, accepts staging then production',async()=>{
   const s=simulator();const result=await s.run();assert.deepEqual(result.map(r=>r.environment),['staging','production']);
   const firstWrite=s.trace.findIndex(r=>r.host==='api.github.com'&&r.method==='PUT'),firstBuild=s.trace.findIndex(r=>r.method==='POST');
   assert.ok(firstWrite<firstBuild);assert.equal(s.state.environments.production.lastSuccess.commit,commit);
   assert.equal(s.trace.filter(r=>r.method==='POST'&&r.path.endsWith('/deployments')).length,2);
+});
+test('waits once after each new deployment before alias verification',async()=>{
+  const s=simulator();await s.run();
+  const reads=s.trace.filter(r=>r.method==='WAIT'||r.path==='/seo-publication.json');
+  assert.deepEqual(reads.map(r=>r.ms??r.host),[60_000,'youripo-staging.pages.dev',60_000,'youripo-production.pages.dev']);
+});
+for(const [fault,error] of [
+  [{status:503},/HTTP 503/],
+  [{lang:'en'},/failed language/],
+  [{expiry:iso(now+3_600_000)},/failed expiry/],
+  [{expiry:'private-response-sentinel'},/failed expiry/]
+])test('rejects an inconsistent staging page without retry '+JSON.stringify(fault),async()=>{
+  const host='youripo-staging.pages.dev',path='/hi/ipos';
+  const s=simulator({fault:{host,path,...fault}});
+  await assert.rejects(s.run(),e=>e.message.startsWith('Hosted page staging /hi/ipos ') &&
+    error.test(e.message) && !e.message.includes('private-response-sentinel'));
+  assert.equal(s.trace.filter(r=>r.host===host && r.path===path).length,1);
+  assert.equal(s.state.attempts.length,1);
+  assert.equal(s.state.environments.staging.rollback,'verified');
+  assert.ok(s.trace.every(r=>!r.path.includes('youripo-production')));
+});
+test('stale Hindi canonical page rolls back only production',async()=>{
+  const s=simulator({canonicalSeo:true,projectCanonicalSeo:true,
+    fault:{host:'youripo.in',path:'/hi/allotments',expiry:iso(now+3_600_000)}});
+  await assert.rejects(s.run(),/Canonical public page production .*failed expiry/);
+  assert.equal(s.state.environments.staging.lastOutcome,'accepted');
+  assert.equal(s.state.environments.production.rollback,'verified');
+});
+test('reusing a fresh manifest still requires working staging HTML before promotion',async()=>{
+  const ready=simulator();await ready.run();
+  const s=simulator({state:ready.state,fault:{host:'youripo-staging.pages.dev',path:'/',status:503}});
+  await assert.rejects(s.run(),/Hosted page staging .*HTTP 503/);
+  assert.ok(s.trace.every(r=>r.method==='GET' && !r.path.includes('youripo-production')));
 });
 test('staging-only acceptance never builds production',async()=>{
   const s=simulator({environment:'staging'});await s.run();assert.ok(s.trace.every(r=>!r.path.includes('youripo-production')));
