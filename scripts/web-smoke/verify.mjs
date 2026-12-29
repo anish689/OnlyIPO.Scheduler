@@ -58,17 +58,33 @@ export async function browse(browser, site, width, height, prefix) {
     assert.equal(await input.inputValue(),'India');
     await input.press('Escape');
     step='offer isolation';
-    if (site==='staging') {
-      await tap('.offerHanger');
-      const dialog=page.locator('.homeOfferDialog[open]');
-      await dialog.waitFor();
-      assert.match(await dialog.innerText(),/149/);
-      assert.match(await dialog.innerText(),/299/);
-      assert.match(await dialog.innerText(),prefix?/पैसे नहीं कटेंगे/:/No real charges/);
-      await tap('.homeOfferDialog .landingPrimary');
-      await page.locator('.homeOfferDialog').waitFor({state:'detached'});
+    const header=page.locator('header .plusSubscribe');
+    await header.waitFor({state:'visible'});
+    await tap('.offerHanger');
+    const dialog=page.locator('.homeOfferDialog[open]');
+    await dialog.waitFor();
+    const details=await dialog.innerText();
+    assert.match(details,/149/);
+    assert.match(details,/299/);
+    const closed=prefix?'अभी आप सदस्यता नहीं ले सकते':'Subscriptions are not open yet';
+    const testNotice=prefix?'पैसे नहीं कटेंगे':'No real charges';
+    assert.ok(details.includes(site==='staging'?testNotice:closed));
+    assert.ok(!details.includes(site==='staging'?closed:testNotice));
+    await tap('.homeOfferDialog .landingPrimary');
+    await page.locator('.homeOfferDialog').waitFor({state:'detached'});
+    if (site==='production') {
+      assert.equal(await header.getAttribute('href'),prefix+'/terms#membership-policy');
+      await tap('header .plusSubscribe');
+      const terms=page.locator('#membership-policy');
+      await terms.waitFor();
+      assert.ok((await terms.innerText()).includes(closed));
+      assert.match(await terms.innerText(),/149/);
+      assert.equal(await page.locator('a[href*="payment-simulator"]').count(),0);
+      await layout();
+      await page.goBack();
+      await page.locator('.offerHanger').waitFor();
     } else {
-      assert.equal(await page.locator('.plusSubscribe,.offerHanger,.homeOffer').count(),0);
+      assert.equal(await header.getAttribute('href'),prefix+'/account#membership');
     }
     await layout();
     step='market filters';
