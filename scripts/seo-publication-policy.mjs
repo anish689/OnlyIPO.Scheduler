@@ -61,7 +61,7 @@ export function validateManifest(manifest, environment, commit, runId, now=Date.
   if(Object.values(manifest.counts??{}).length!==4 || Object.values(manifest.counts).some(n=>!Number.isInteger(n)||n<0)) fail('Hosted record counts are invalid.');
   return manifest;
 }
-export function validateProject(project, environment, indexable=false, plusSha) {
+export function validateProject(project, environment, indexable=false, plusSha, ownerCheck='', at=Date.now()) {
   if(project?.name!==projects[environment] || project.subdomain!==`${projects[environment]}.pages.dev` || project.production_branch!=='main' ||
     project.source?.config?.owner!=='anish689' || project.source?.config?.repo_name!=='only-ipo-web' ||
     project.build_config?.build_command!=='npm run build:seo:publication' || project.build_config?.destination_dir!=='dist' ||
@@ -74,6 +74,15 @@ export function validateProject(project, environment, indexable=false, plusSha) 
       ['VITE_MEMBERSHIP_ENABLED','PRODUCTION_MEMBERSHIP_LIVE_ENABLED','VITE_MEMBERSHIP_LIVE']
         .some(key=>value(key)!==undefined && value(key)!=='false')))
     fail('Public plan information requires closed enrollment and the approved price.');
+  if ((value('PRODUCTION_OWNER_CHECK') ?? '') !== ownerCheck) fail('Owner check approval mismatch.');
+  const scope = ownerCheck.split(':')[0];
+  if (ownerCheck) {
+    const remaining = Number(ownerCheck.split(':')[2])*1000 - at;
+    if (!/^(OwnerLogin|OwnerRecovery):[a-f0-9]{40}:\d{10}$/.test(ownerCheck) ||
+        environment !== 'production' || !indexable || plusSha || value('PRODUCTION_PLUS_OFFER_PAISE') !== '14900' ||
+        !(remaining > 0 && remaining <= 3600000))
+      fail('Invalid or expired owner check.');
+  }
   if (plusSha) {
     const required = {
       SEO_PLUS_RELEASE_SHA: plusSha, DEPLOYMENT_TARGET: 'production',
@@ -102,7 +111,9 @@ export function validateProject(project, environment, indexable=false, plusSha) 
     fail('Canonical SEO publication requires matching approval and the exact production apex.');
   }
   if(environment==='production') {
-    for(const name of ['PRODUCTION_PUBLIC_RELEASE','PRODUCTION_ACCOUNTS_ENABLED','PRODUCTION_ACCOUNT_PILOT_ENABLED','VITE_PASSWORD_RECOVERY_ENABLED','VITE_NOTIFICATION_PREFERENCES_ENABLED'])
+    if(value('VITE_PASSWORD_RECOVERY_ENABLED')!==String(scope==='OwnerRecovery'))
+      fail('Production recovery requires separate approval.');
+    for(const name of ['PRODUCTION_PUBLIC_RELEASE','PRODUCTION_ACCOUNTS_ENABLED','PRODUCTION_ACCOUNT_PILOT_ENABLED','VITE_NOTIFICATION_PREFERENCES_ENABLED'])
       if(value(name)!=='false')fail('Production release/account protections must remain closed.');
     for(const name of ['VITE_NEW_IPO_ANNOUNCEMENTS_ENABLED','VITE_BROKER_LINKS_ENABLED','VITE_SELF_REPORTED_APPLICATIONS_ENABLED','PRODUCTION_REMINDER_PILOT_ENABLED','PRODUCTION_ANNOUNCEMENT_PILOT_ENABLED'])
       if(value(name) && value(name)!=='false')fail('Optional production feature activation is not authorized by publication.');

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { initialState, reserveAttempt, validateState, captureResult, validateManifest, validateProject, canReuse, iso, projects } from './seo-publication-policy.mjs';
-import { publishSeo } from './publish-seo.mjs';
+import { publishSeo, requestedOwnerCheck } from './publish-seo.mjs';
 const now=Date.parse('2026-12-12T10:00:00Z'),commit='a'.repeat(40),runId='12345';
 const manifest=environment=>({version:1,environment,commit,runId,indexable:false,capturedAt:iso(now),validUntil:iso(now+8*3_600_000),sourceUpdatedAt:iso(now-3_600_000),counts:{openPages:5,upcomingPages:28,listedPages:16,allotmentPages:23}});
 function project(environment) {
@@ -33,6 +33,10 @@ function simulator(options={}) {
     PRODUCTION_CANONICAL_SEO_ENABLED: { value: 'true' },
     PRODUCTION_SITE_ORIGIN: { value: 'https://youripo.in' }
   });
+  if (options.ownerSettings) {
+    const vars=records.production.deployment_configs.production.env_vars;
+    for(const [key,value] of Object.entries(options.ownerSettings)) vars[key]={value};
+  }
   if (options.plus) {
     const vars=records.production.deployment_configs.production.env_vars;
     for(const [key,value] of Object.entries({...plusSettings,...options.settings})) vars[key]={value};
@@ -79,7 +83,7 @@ function simulator(options={}) {
     }
     if(url.pathname==='/seo-publication.json')return reply({
       ...manifest(environment),
-      release: environment==='production' && options.plus && !options.wrongMode ? 'plus' : undefined, indexable: options.badManifest || (environment==='production' && (options.projectCanonicalSeo || options.plus)) || false
+      release: environment==='production' && options.plus && !options.wrongMode ? 'plus' : environment==='production' ? options.scope : undefined, indexable: options.badManifest || (environment==='production' && (options.projectCanonicalSeo || options.plus)) || false
     });
     if(url.pathname==='/robots.txt')return new Response(canonical
       ? 'User-agent: *\nAllow: /\nSitemap: https://youripo.in/sitemap.xml\n' : 'User-agent: *\nDisallow: /\n');
@@ -89,7 +93,13 @@ function simulator(options={}) {
     const fault=options.fault?.host===url.hostname && options.fault.path===url.pathname ? options.fault : {};
     const lang=fault.lang??(url.pathname.startsWith('/hi')?'hi':'en');
     const expires=fault.expiry??manifest(environment).validUntil;
-    const offer=environment==='production' && options.displayPlan && !fault.missingOffer
+    const prefix=lang==='hi'?'/hi':'';
+    const offer=environment==='production' && options.plus && !fault.missingOffer
+      ? `<button class="offerHanger"></button><a class="plusSubscribe" href="${prefix}/account#membership"></a>
+         <strong>₹149</strong><s>₹299</s>₹150 <a href="${prefix}/terms#membership-policy"></a>
+         ${prefix?'365 दिनों के लिए 7 दिन मुफ़्त सदस्यता लेने पर ही पैसे दें।':'for 365 days 7 days free Pay only if you choose to subscribe.'}
+         ${fault.extra??''}`.replace(fault.remove??'not-present','')
+      : environment==='production' && options.displayPlan && !fault.missingOffer
       ? `<button class="offerHanger">₹149 ₹299 ${lang==='hi'?'अभी आप सदस्यता नहीं ले सकते':'Subscriptions are not open yet'}</button><a href="${lang==='hi'?'/hi':''}/terms#membership-policy"></a>`
       : environment==='staging' && options.testOffer && !fault.missingOffer
       ? `<button class="offerHanger">₹149 ₹299 ${lang==='hi'?'पैसे नहीं कटेंगे':'No real charges'}</button>` : '';
@@ -98,7 +108,7 @@ function simulator(options={}) {
     });
   };
   return {trace,get state(){return state;},run:()=>publishSeo({environment:options.environment??'both',commit,runId,
-    requireOffers:options.requireOffers,plusSha:options.plusSha,canonicalSeo:options.canonicalSeo===true,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>now,sleep:async ms=>{trace.push({method:"WAIT",path:"",ms});},log:()=>{}})};
+    requireOffers:options.requireOffers,ownerCheck:options.ownerCheck,context:options.context,plusSha:options.plusSha,canonicalSeo:options.canonicalSeo===true,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>now,sleep:async ms=>{trace.push({method:"WAIT",path:"",ms});},log:()=>{}})};
 }
 test('successful pipeline persists reservation before build, accepts staging then production',async()=>{
   const s=simulator();const result=await s.run();assert.deepEqual(result.map(r=>r.environment),['staging','production']);
@@ -316,4 +326,62 @@ test('neither a missing public price nor a mismatched offer is eligible for prom
   const bad=simulator({...publicPlan,fault:{host:'youripo.in',path:'/hi/',missingOffer:true}});
   await assert.rejects(bad.run(),/publicPlan/);
   assert.equal(bad.state.environments.production.rollback,'verified');
+});
+
+for (const scope of ['OwnerLogin','OwnerRecovery']) {
+  const ownerCheck=scope+':'+commit+':'+(now/1000+1800);
+  const context={GITHUB_REF:'refs/heads/main',GITHUB_REPOSITORY:'anish689/OnlyIPO.Scheduler',GITHUB_RUN_ID:runId,
+    GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_RUN_ATTEMPT:'1',APPROVED_OWNER_CHECK:ownerCheck};
+  const ownerSettings={PRODUCTION_OWNER_CHECK:ownerCheck,VITE_PASSWORD_RECOVERY_ENABLED:String(scope==='OwnerRecovery')};
+  const options={...publicPlan,ownerCheck,context,scope,ownerSettings};
+  test(scope+' requires staging first and cannot be reused as a normal publication',async()=>{
+    const s=simulator(options);
+    assert.deepEqual((await s.run()).map(r=>r.environment),['staging','production']);
+    const prior=s.state.environments.production.lastSuccess;
+    assert.equal(prior.release,scope);
+    assert.equal(prior.displayPlan,true);
+    assert.equal(canReuse(prior,'production',commit,now,true),false);
+    const bad=simulator({...options,scope:undefined});
+    await assert.rejects(bad.run(),/identity/);
+    assert.equal(bad.state.environments.production.rollback,'verified');
+  });
+  test(scope+' fails closed on missing approvals, expiry, schedule, replay and mixed settings',async()=>{
+    for (const delta of [
+      {ownerCheck:''},{ownerSettings:{}},{context:{}},{plusSha:commit},
+      {context:{...context,GITHUB_EVENT_NAME:'schedule'}},{context:{...context,GITHUB_RUN_ATTEMPT:'2'}},
+      {context:{...context,APPROVED_OWNER_CHECK:'invalid'}},
+      {ownerCheck:scope+':'+commit+':'+now/1000,context:{...context,APPROVED_OWNER_CHECK:scope+':'+commit+':'+now/1000}},
+      {ownerSettings:{...ownerSettings,PRODUCTION_ACCOUNTS_ENABLED:'true'}},
+      {ownerSettings:{...ownerSettings,VITE_PASSWORD_RECOVERY_ENABLED:String(scope!=='OwnerRecovery')}},
+      {ownerSettings:{...ownerSettings,PRODUCTION_REMINDER_PILOT_ENABLED:'true'}},
+      {ownerSettings:{...ownerSettings,PRODUCTION_MEMBERSHIP_LIVE_ENABLED:'true'}}]) {
+      const s=simulator({...options,...delta});
+      await assert.rejects(s.run());
+      assert.ok(!s.trace.some(x=>x.path.includes('youripo-production')&&x.method!=='GET'));
+    }
+  });
+}
+
+test('manual choice never takes a free-form approval or infers consent from an existing variable',()=>{
+  const approval='OwnerLogin:'+commit+':'+(now/1000+1800);
+  const read=scope=>requestedOwnerCheck({REQUESTED_OWNER_CHECK:scope,APPROVED_OWNER_CHECK:approval});
+  assert.equal(read(undefined),'');
+  assert.equal(read('disabled'),'');
+  assert.equal(read('OwnerLogin'),approval);
+  assert.throws(()=>read('OwnerRecovery'));
+  assert.throws(()=>read(approval));
+  assert.throws(()=>requestedOwnerCheck({REQUESTED_OWNER_CHECK:'OwnerLogin'}));
+});
+
+test('a Plus manifest cannot substitute for working localized signup, pricing, trial and terms',async()=>{
+  for(const [host,path,change] of [
+    ['youripo.in','/hi/',{missingOffer:true}],['youripo.in','/',{remove:'₹149'}],
+    ['youripo-production.pages.dev','/',{remove:'account#membership'}],
+    ['youripo.in','/hi/',{remove:'7 दिन मुफ़्त'}],['youripo.in','/',{remove:'terms#membership-policy'}],
+    ['youripo.in','/',{extra:'No real charges'}],['youripo.in','/hi/',{extra:'अभी आप सदस्यता नहीं ले सकते'}]
+  ]){
+    const bad=simulator({...approvedPlus,fault:{host,path,...change}});
+    await assert.rejects(bad.run(),/liveOffer/);
+    assert.equal(bad.state.environments.production.rollback,'verified');
+  }
 });
