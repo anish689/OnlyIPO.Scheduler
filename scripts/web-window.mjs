@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { publishSeo } from './publish-seo.mjs';
 import { reserveAttempt, REPOSITORY } from './seo-publication-policy.mjs';
 
-export const revision = '6f7f42d603cd4489b4b5808d97209c1b2885c81a';
+export const revision = 'c65713a8a811d2c7afa94ec6c0b9d825e617141e';
 export const opens = Date.parse('2026-12-30T00:01:00+05:30');
 const minute = 60_000;
 // A delayed regular build or another dispatch invalidates this single-use approval.
