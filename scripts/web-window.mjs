@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { publishSeo } from './publish-seo.mjs';
 import { reserveAttempt, REPOSITORY } from './seo-publication-policy.mjs';
 
-export const revision = '2e2bea0db81355b14460a1ae49d473b1850e198c';
+export const revision = '54a162330ef2e97b6d6feb45b3be45ab8ce0d525';
 export const opens = Date.parse('2026-12-30T00:01:00+05:30');
 const minute = 60_000;
 // A delayed regular build or another dispatch invalidates this single-use approval.
@@ -39,7 +39,7 @@ async function run(mode, env) {
   }
   if (mode !== 'publish') throw new Error('Unknown operation.');
   const results = await publishSeo({
-    environment:'both', commit:revision, canonicalSeo:true, requireStagingOffer:true,
+    environment:'both', commit:revision, canonicalSeo:true, requireOffers:true,
     runId:env.GITHUB_RUN_ID, githubToken:env.GITHUB_TOKEN, cloudflareToken:env.CLOUDFLARE_API_TOKEN,
     preflight:(state,sha,now)=>preflight(env,state,sha,now)
   });

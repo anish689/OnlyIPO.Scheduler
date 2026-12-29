@@ -24,6 +24,7 @@ const plusSettings = {
 function simulator(options={}) {
   let state=options.state??initialState(),sha=0;
   const trace=[], records={staging:project('staging'),production:project('production')};
+  if (options.displayPlan) records.production.deployment_configs.production.env_vars.PRODUCTION_PLUS_OFFER_PAISE={value:options.displayPlan};
   if(options.testOffer)Object.assign(records.staging.deployment_configs.production.env_vars,{
     VITE_MEMBERSHIP_ENABLED:{value:'true'},VITE_MEMBERSHIP_EARLY_BIRD_PAISE:{value:options.price??'14900'},
     VITE_MEMBERSHIP_LIVE:{value:options.live??'false'}
@@ -40,6 +41,13 @@ function simulator(options={}) {
   const reply=data=>Response.json(data);
   const fetchImpl=async(input,init={})=>{
     const url=new URL(input),method=init.method??'GET';trace.push({host:url.hostname,path:url.pathname,method});
+    if(url.hostname==='onlyipo-staging-api.onrender.com') {
+      assert.equal(input,'https://onlyipo-staging-api.onrender.com/health');
+      assert.equal(init.headers,undefined);
+      assert.equal(init.redirect,'error');
+      assert.equal(init.credentials,'omit');
+      return new Response(options.healthBody??'Healthy',{status:options.health??200,headers:options.healthHeaders});
+    }
     if(url.hostname==='api.github.com') {
       if(options.stateMissing)return new Response('',{status:404});
       if(method==='GET')return reply({sha:String(sha),content:Buffer.from(JSON.stringify(state)).toString('base64')});
@@ -81,14 +89,16 @@ function simulator(options={}) {
     const fault=options.fault?.host===url.hostname && options.fault.path===url.pathname ? options.fault : {};
     const lang=fault.lang??(url.pathname.startsWith('/hi')?'hi':'en');
     const expires=fault.expiry??manifest(environment).validUntil;
-    const offer=environment==='staging' && options.testOffer && !fault.missingOffer
+    const offer=environment==='production' && options.displayPlan && !fault.missingOffer
+      ? `<button class="offerHanger">₹149 ₹299 ${lang==='hi'?'अभी आप सदस्यता नहीं ले सकते':'Subscriptions are not open yet'}</button><a href="${lang==='hi'?'/hi':''}/terms#membership-policy"></a>`
+      : environment==='staging' && options.testOffer && !fault.missingOffer
       ? `<button class="offerHanger">₹149 ₹299 ${lang==='hi'?'पैसे नहीं कटेंगे':'No real charges'}</button>` : '';
     return new Response(`<html lang="${lang}"><link rel="canonical" href="${url.href}"><meta name="seo-snapshot-valid-until" content="${expires}"><template id="seo-query-state"></template>${offer}</html>`,{
       status:fault.status??200,headers:{'X-Robots-Tag':indexable?'index,follow':'noindex,follow'}
     });
   };
   return {trace,get state(){return state;},run:()=>publishSeo({environment:options.environment??'both',commit,runId,
-    requireStagingOffer:options.requireStagingOffer,plusSha:options.plusSha,canonicalSeo:options.canonicalSeo===true,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>now,sleep:async ms=>{trace.push({method:"WAIT",path:"",ms});},log:()=>{}})};
+    requireOffers:options.requireOffers,plusSha:options.plusSha,canonicalSeo:options.canonicalSeo===true,githubToken:'test-only-gh',cloudflareToken:'test-only-cf',fetchImpl,now:()=>now,sleep:async ms=>{trace.push({method:"WAIT",path:"",ms});},log:()=>{}})};
 }
 test('successful pipeline persists reservation before build, accepts staging then production',async()=>{
   const s=simulator();const result=await s.run();assert.deepEqual(result.map(r=>r.environment),['staging','production']);
@@ -262,7 +272,48 @@ test('incorrect staging price or live mode cannot start a build',async()=>{
 });
 
 test('the guarded offer rollout requires staging test mode even before reservation',async()=>{
-  const s=simulator({requireStagingOffer:true});
+  const s=simulator({requireOffers:true});
   await assert.rejects(s.run(),/required staging test offer/);
   assert.ok(s.trace.every(r=>r.method==='GET'));
+});
+
+test('a cold or throttled API cannot reserve a build, write settings or reach production',async()=>{
+  for(const option of [{health:429,healthHeaders:{'x-render-routing':'hibernate-rate-limited'}},
+      {health:503},{healthBody:'Loading'}, {healthHeaders:{'Retry-After':'120'}}]){
+    const s=simulator(option);
+    await assert.rejects(s.run(),option.health===429?/hibernate-rate-limited/:/Staging API not ready/);
+    assert.equal(s.trace.filter(x=>x.path==='/health').length,1);
+    assert.ok(s.trace.every(x=>x.method==='GET' && !x.path.includes('youripo-production')));
+    assert.equal(s.state.attempts.length,0);
+  }
+  const state=initialState();
+  state.environments.staging.retryAfter=iso(now+60000);
+  const blocked=simulator({state});
+  await assert.rejects(blocked.run(),/cooldown/);
+  assert.ok(blocked.trace.every(x=>x.path!=='/health'));
+});
+
+const publicPlan={testOffer:true,requireOffers:true,projectCanonicalSeo:true,canonicalSeo:true,displayPlan:'14900'};
+test('approve staging Test Mode and public plan without enabling sales or reusing the free build',async()=>{
+  const old=simulator({testOffer:true,projectCanonicalSeo:true,canonicalSeo:true});
+  await old.run();
+  const s=simulator({...publicPlan,state:old.state});
+  const result=await s.run();
+  assert.equal(result[0].outcome,'reused-fresh-accepted-publication');
+  assert.equal(result[1].outcome,'accepted');
+  assert.equal(s.state.environments.production.lastSuccess.displayPlan,true);
+  assert.equal(s.state.environments.production.lastSuccess.release,undefined);
+  const next=simulator({...publicPlan,state:s.state});
+  await next.run();
+  assert.ok(next.trace.every(x=>x.method==='GET' && x.path!=='/health'));
+});
+test('neither a missing public price nor a mismatched offer is eligible for promotion',async()=>{
+  for(const value of [undefined,'149']){
+    const s=simulator({...publicPlan,displayPlan:value});
+    await assert.rejects(s.run(),/production plan|Public plan information/);
+    assert.ok(!s.trace.some(x=>x.path.includes('youripo-production') && x.method!=='GET'));
+  }
+  const bad=simulator({...publicPlan,fault:{host:'youripo.in',path:'/hi/',missingOffer:true}});
+  await assert.rejects(bad.run(),/publicPlan/);
+  assert.equal(bad.state.environments.production.rollback,'verified');
 });

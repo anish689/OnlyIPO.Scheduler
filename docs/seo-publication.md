@@ -16,6 +16,10 @@ Use the fixed route, status and failed check names in the log to investigate. A 
 
 Staging test membership requires the saved staging Pages flags `VITE_MEMBERSHIP_ENABLED=true` and `VITE_MEMBERSHIP_EARLY_BIRD_PAISE=14900`. Live billing must stay disabled. A change in the staging offer invalidates reuse of the previous staging bundle and consumes a normal build slot. Both homepages must show the offer, prices and test notice. The publisher does not set the flags or grant Plus approval.
 
+The publisher requires the staging offer on ordinary and one-time runs. Before reserving a new staging build, it checks capacity and sends one unauthenticated GET to the fixed staging health URL. A timeout, non-200 response, Retry-After header or response other than Healthy stops the run before any write. A Render hibernation limit is reported separately. A passing check cannot guarantee that subsequent data requests will succeed.
+
+The public catalogue can show the Plus plan without accepting payments. The approved display uses `PRODUCTION_PLUS_OFFER_PAISE=14900` on the canonical production project with account and membership access off. Both language versions must show the ₹149 offer, ₹299 comparison, closed-subscription notice and terms. An older free-only build is ineligible for reuse. Remove the display setting before a separately approved live release. Never set the staging test flag in the production catalogue.
+
 ## Required configuration
 
 | Location | Setting | Purpose |

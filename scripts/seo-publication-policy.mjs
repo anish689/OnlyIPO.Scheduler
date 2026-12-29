@@ -69,6 +69,11 @@ export function validateProject(project, environment, indexable=false, plusSha) 
   const value=key=>project.deployment_configs?.production?.env_vars?.[key]?.value;
   // Both the protected publisher and the existing Pages project must opt in to
   // this exact commit. Publication may only renew the four capture lease values.
+  if (value('PRODUCTION_PLUS_OFFER_PAISE') && (environment!=='production' || !indexable || plusSha ||
+      value('PRODUCTION_PLUS_OFFER_PAISE')!=='14900' ||
+      ['VITE_MEMBERSHIP_ENABLED','PRODUCTION_MEMBERSHIP_LIVE_ENABLED','VITE_MEMBERSHIP_LIVE']
+        .some(key=>value(key)!==undefined && value(key)!=='false')))
+    fail('Public plan information requires closed enrollment and the approved price.');
   if (plusSha) {
     const required = {
       SEO_PLUS_RELEASE_SHA: plusSha, DEPLOYMENT_TARGET: 'production',
