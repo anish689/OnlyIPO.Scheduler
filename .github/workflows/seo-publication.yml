@@ -12,7 +12,7 @@ on:
       owner_check:
         description: Optional separately approved owner check
         type: choice
-        options: [disabled, OwnerLogin, OwnerRecovery]
+        options: [disabled, OwnerLogin, OwnerRecovery, OwnerPurchase]
         default: disabled
         required: false
   schedule:
