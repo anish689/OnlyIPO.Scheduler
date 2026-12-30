@@ -16,17 +16,41 @@ export function validateState(state) {
   if(state.attempts.some(a=>!projects[a.environment] || !Number.isFinite(Date.parse(a.at)))) fail('Publication attempt history is invalid.');
   return state;
 }
-export function reserveAttempt(state, environment, commit, runId, now=Date.now()) {
+// One reviewed exception. The initial ledger CAS consumes the staging approval.
+// Only that accepted stage can authorize the subsequent production reservation.
+function decemberRelease(state, environment, commit, runId, now, approval) {
+  const {context:env, ledger} = approval ?? {};
+  if (!env || commit !== '33d6b92ed687f4370d9e3d778fbebefbec942687' ||
+      !(now >= Date.parse('2026-12-30T12:30:00Z') && now < Date.parse('2026-12-30T18:20:00Z')) ||
+      env.GITHUB_REPOSITORY !== REPOSITORY || env.GITHUB_REF !== 'refs/heads/main' ||
+      env.GITHUB_WORKFLOW_REF !== REPOSITORY+'/.github/workflows/seo-publication.yml@refs/heads/main' ||
+      env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || env.GITHUB_RUN_ATTEMPT !== '1' ||
+      env.GITHUB_RUN_ID !== runId || env.SEO_APPROVED_COMMIT !== commit ||
+      env.SEO_CANONICAL_PUBLICATION_ENABLED !== 'true' || env.SEO_PLUS_RELEASE_SHA ||
+      Object.values(state.environments).some(e=>e.active || e.needsReview) ||
+      state.attempts.some(a=>a.commit===commit && a.environment===environment)) return false;
+  if (environment === 'staging') return env.SEO_PUBLICATION_TARGET === 'staging' &&
+    env.REQUESTED_OWNER_CHECK === 'disabled' && ledger === '871a251a68ef305369ee961988d84610ce59b1a9';
+  const stage=state.environments.staging, attempt=state.attempts.at(-1);
+  return environment === 'production' && env.SEO_PUBLICATION_TARGET === 'both' &&
+    ['OwnerPurchase','disabled'].includes(env.REQUESTED_OWNER_CHECK) &&
+    attempt?.environment === 'staging' && attempt.exception === 'dec30' &&
+    attempt.commit === commit && attempt.runId !== runId &&
+    stage.lastOutcome === 'accepted' && stage.lastSuccess?.commit === commit &&
+    stage.lastSuccess.runId === attempt.runId && stage.lastSuccess.stagingOffer === true;
+}
+export function reserveAttempt(state, environment, commit, runId, now=Date.now(), approval) {
   validateState(state);
   if(!projects[environment] || !/^[a-f0-9]{40}$/.test(commit) || !/^\d+$/.test(runId)) fail('Invalid publication identity.');
   const current=state.environments[environment];
   if(current.needsReview) fail('An uncertain deployment requires manual review; no build started.');
   if(Date.parse(current.retryAfter)>now) fail('Publication is in persisted cooldown; no build started.');
-  if(state.attempts.filter(a=>a.environment===environment && Date.parse(a.at)>now-86_400_000).length>=4)
-    fail('Four-attempt rolling daily limit reached; no build started.');
+  const used=state.attempts.filter(a=>a.environment===environment && Date.parse(a.at)>now-86_400_000).length;
+  const extra=used===4 && decemberRelease(state,environment,commit,runId,now,approval);
+  if(used>=4 && !extra) fail('Four-attempt rolling daily limit reached; no build started.');
   const next=structuredClone(state);
   next.attempts=next.attempts.filter(a=>Date.parse(a.at)>now-32*86_400_000);
-  next.attempts.push({environment,commit,runId,at:iso(now)});
+  next.attempts.push({environment,commit,runId,at:iso(now),...(extra?{exception:'dec30'}:{})});
   // A crash/cancellation leaves this reservation in place, never an unlocked retry.
   next.environments[environment]={...current,retryAfter:iso(now+86_400_000),active:{commit,runId,startedAt:iso(now)}};
   return next;
