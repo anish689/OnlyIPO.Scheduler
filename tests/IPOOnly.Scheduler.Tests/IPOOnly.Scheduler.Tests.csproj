@@ -22,4 +22,7 @@
     <ProjectReference Include="..\..\src\IPOOnly.Scheduler\IPOOnly.Scheduler.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="../../docs/offer-review/*.sql" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

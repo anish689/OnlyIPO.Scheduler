@@ -108,6 +108,7 @@ public sealed class ReviewedIpoDataTests
             columns.AddRange(new[] { "LogoUrl", "OfferType", "LeadManagers", "ExchangeAnnouncementUrl", "CompanyWebsiteUrl" }.Select(n => $"\"{n}\" text"));
             columns.AddRange(new[] { "FreshIssueAmount", "OfferForSaleAmount", "RetailQuotaPercentage", "QibQuotaPercentage", "NiiQuotaPercentage", "EmployeeQuotaPercentage", "RetailSubscription", "QibSubscription", "NiiSubscription", "EmployeeSubscription" }.Select(n => $"\"{n}\" numeric"));
             await using (var setup = db.CreateCommand($"CREATE TABLE ipos (\"Id\" uuid PRIMARY KEY, {string.Join(',', columns)}, UNIQUE(\"Slug\"))")) await setup.ExecuteNonQueryAsync();
+            await OfferSchema.Create(db);
             var repository = new IpoRepository(db);
             var id = await repository.UpsertAsync(Map(), CancellationToken.None);
             Assert.Equal(id, await repository.UpsertAsync(Map(subscription: 9m), CancellationToken.None));

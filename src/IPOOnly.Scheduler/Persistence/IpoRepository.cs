@@ -3,7 +3,7 @@ using IPOOnly.Scheduler.DataQuality;
 
 namespace IPOOnly.Scheduler.Persistence;
 
-public sealed class IpoRepository(NpgsqlDataSource dataSource)
+public sealed partial class IpoRepository(NpgsqlDataSource dataSource)
 {
     internal async Task<string?> MatchingBoardAsync(string slug, string name, CancellationToken token)
     {
@@ -20,7 +20,7 @@ public sealed class IpoRepository(NpgsqlDataSource dataSource)
         // A newly supplied provider slug must be reconciled before it can duplicate a reviewed issuer.
         if (ReviewedIpoData.Data.Supplements.Any(x => x.Slug != ipo.Slug && ReviewedIpoData.SameIssuer(x.CompanyName, ipo.CompanyName)))
             throw new InvalidDataException("Provider identity conflicts with a reviewed IPO supplement; review required.");
-        return await UpsertCoreAsync(ReviewedIpoData.Apply(ipo), false, cancellationToken)
+        return await ReconcileAsync(ReviewedIpoData.Apply(ipo), false, cancellationToken)
             ?? throw new InvalidOperationException("IPO upsert did not return an id.");
     }
 
@@ -32,10 +32,10 @@ public sealed class IpoRepository(NpgsqlDataSource dataSource)
         Add(identity, "Slug", ipo.Slug);
         if (await identity.ExecuteScalarAsync(cancellationToken) is not null)
             throw new InvalidDataException("Reviewed catalogue supplement has a conflicting provider identity; review required.");
-        return await UpsertCoreAsync(ipo, true, cancellationToken);
+        return await ReconcileAsync(ipo, true, cancellationToken);
     }
 
-    private async Task<Guid?> UpsertCoreAsync(IpoRecord ipo, bool supplemental, CancellationToken cancellationToken)
+    private async Task<Guid?> UpsertCoreAsync(NpgsqlConnection connection, IpoRecord ipo, bool supplemental, CancellationToken cancellationToken)
     {
         const string sql = """
             INSERT INTO ipos (
@@ -87,7 +87,7 @@ public sealed class IpoRepository(NpgsqlDataSource dataSource)
             RETURNING "Id";
             """;
 
-        await using var command = dataSource.CreateCommand(sql);
+        await using var command = new NpgsqlCommand(sql, connection);
         var id = Guid.NewGuid();
         Add(command, "Supplemental", supplemental);
         Add(command, "Id", id);
@@ -122,13 +122,13 @@ public sealed class IpoRepository(NpgsqlDataSource dataSource)
         return await command.ExecuteScalarAsync(cancellationToken) is Guid saved ? saved : null;
     }
 
-    public async Task ReplaceTimelineEventsAsync(
+    private static async Task ReplaceTimelineEventsAsync(NpgsqlConnection connection,
         Guid ipoId,
         IReadOnlyList<IpoTimelineEventRecord> events,
         CancellationToken cancellationToken)
     {
         const string deleteSql = """DELETE FROM "IpoTimelineEvents" WHERE "IpoId" = @IpoId;""";
-        await using (var deleteCommand = dataSource.CreateCommand(deleteSql))
+        await using (var deleteCommand = new NpgsqlCommand(deleteSql, connection))
         {
             Add(deleteCommand, "IpoId", ipoId);
             await deleteCommand.ExecuteNonQueryAsync(cancellationToken);
@@ -145,7 +145,7 @@ public sealed class IpoRepository(NpgsqlDataSource dataSource)
 
         foreach (var item in events)
         {
-            await using var command = dataSource.CreateCommand(insertSql);
+            await using var command = new NpgsqlCommand(insertSql, connection);
             Add(command, "Id", Guid.NewGuid());
             Add(command, "IpoId", ipoId);
             Add(command, "EventType", item.EventType);
