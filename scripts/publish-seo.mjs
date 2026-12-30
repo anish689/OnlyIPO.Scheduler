@@ -17,7 +17,7 @@ export function liveOfferVisible(html, hindi) {
 
 export function requestedOwnerCheck({REQUESTED_OWNER_CHECK: scope, APPROVED_OWNER_CHECK: approval}) {
   if (!scope || scope === 'disabled') return '';
-  if (!['OwnerLogin', 'OwnerRecovery'].includes(scope) || !approval?.startsWith(scope + ':'))
+  if (!['OwnerLogin', 'OwnerRecovery', 'OwnerPurchase'].includes(scope) || !approval?.startsWith(scope + ':'))
     throw new Error('Owner check requires a matching approval.');
   return approval;
 }
@@ -35,7 +35,7 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
         context.GITHUB_REPOSITORY!==REPOSITORY || context.GITHUB_REF!=='refs/heads/main' ||
         context.GITHUB_EVENT_NAME!=='workflow_dispatch' || context.GITHUB_RUN_ATTEMPT!=='1' ||
         context.GITHUB_RUN_ID!==runId || context.APPROVED_OWNER_CHECK!==ownerCheck ||
-        !/^(OwnerLogin|OwnerRecovery):[a-f0-9]{40}:\d{10}$/.test(ownerCheck) ||
+        !/^(OwnerLogin|OwnerRecovery|OwnerPurchase):[a-f0-9]{40}:\d{10}$/.test(ownerCheck) ||
         ownerCheck.split(':')[1]!==commit || !(remaining>0 && remaining<=3600000))
       throw new Error('Owner check requires current, matching manual approval on main.');
   }

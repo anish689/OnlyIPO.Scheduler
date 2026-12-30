@@ -78,7 +78,7 @@ export function validateProject(project, environment, indexable=false, plusSha, 
   const scope = ownerCheck.split(':')[0];
   if (ownerCheck) {
     const remaining = Number(ownerCheck.split(':')[2])*1000 - at;
-    if (!/^(OwnerLogin|OwnerRecovery):[a-f0-9]{40}:\d{10}$/.test(ownerCheck) ||
+    if (!/^(OwnerLogin|OwnerRecovery|OwnerPurchase):[a-f0-9]{40}:\d{10}$/.test(ownerCheck) ||
         environment !== 'production' || !indexable || plusSha || value('PRODUCTION_PLUS_OFFER_PAISE') !== '14900' ||
         !(remaining > 0 && remaining <= 3600000))
       fail('Invalid or expired owner check.');
@@ -111,7 +111,7 @@ export function validateProject(project, environment, indexable=false, plusSha, 
     fail('Canonical SEO publication requires matching approval and the exact production apex.');
   }
   if(environment==='production') {
-    if(value('VITE_PASSWORD_RECOVERY_ENABLED')!==String(scope==='OwnerRecovery'))
+    if(value('VITE_PASSWORD_RECOVERY_ENABLED')!==String(scope==='OwnerRecovery'||scope==='OwnerPurchase'))
       fail('Production recovery requires separate approval.');
     for(const name of ['PRODUCTION_PUBLIC_RELEASE','PRODUCTION_ACCOUNTS_ENABLED','PRODUCTION_ACCOUNT_PILOT_ENABLED','VITE_NOTIFICATION_PREFERENCES_ENABLED'])
       if(value(name)!=='false')fail('Production release/account protections must remain closed.');

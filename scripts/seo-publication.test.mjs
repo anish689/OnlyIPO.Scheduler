@@ -328,11 +328,11 @@ test('neither a missing public price nor a mismatched offer is eligible for prom
   assert.equal(bad.state.environments.production.rollback,'verified');
 });
 
-for (const scope of ['OwnerLogin','OwnerRecovery']) {
+for (const scope of ['OwnerLogin','OwnerRecovery','OwnerPurchase']) {
   const ownerCheck=scope+':'+commit+':'+(now/1000+1800);
   const context={GITHUB_REF:'refs/heads/main',GITHUB_REPOSITORY:'anish689/OnlyIPO.Scheduler',GITHUB_RUN_ID:runId,
     GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_RUN_ATTEMPT:'1',APPROVED_OWNER_CHECK:ownerCheck};
-  const ownerSettings={PRODUCTION_OWNER_CHECK:ownerCheck,VITE_PASSWORD_RECOVERY_ENABLED:String(scope==='OwnerRecovery')};
+  const ownerSettings={PRODUCTION_OWNER_CHECK:ownerCheck,VITE_PASSWORD_RECOVERY_ENABLED:String(scope==='OwnerRecovery'||scope==='OwnerPurchase')};
   const options={...publicPlan,ownerCheck,context,scope,ownerSettings};
   test(scope+' requires staging first and cannot be reused as a normal publication',async()=>{
     const s=simulator(options);
@@ -352,7 +352,7 @@ for (const scope of ['OwnerLogin','OwnerRecovery']) {
       {context:{...context,APPROVED_OWNER_CHECK:'invalid'}},
       {ownerCheck:scope+':'+commit+':'+now/1000,context:{...context,APPROVED_OWNER_CHECK:scope+':'+commit+':'+now/1000}},
       {ownerSettings:{...ownerSettings,PRODUCTION_ACCOUNTS_ENABLED:'true'}},
-      {ownerSettings:{...ownerSettings,VITE_PASSWORD_RECOVERY_ENABLED:String(scope!=='OwnerRecovery')}},
+      {ownerSettings:{...ownerSettings,VITE_PASSWORD_RECOVERY_ENABLED:String(scope==='OwnerLogin')}},
       {ownerSettings:{...ownerSettings,PRODUCTION_REMINDER_PILOT_ENABLED:'true'}},
       {ownerSettings:{...ownerSettings,PRODUCTION_MEMBERSHIP_LIVE_ENABLED:'true'}}]) {
       const s=simulator({...options,...delta});
