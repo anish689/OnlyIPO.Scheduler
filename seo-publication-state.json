@@ -486,15 +486,16 @@
       "lastOutcome": "accepted"
     },
     "production": {
-      "retryAfter": "2026-12-31T12:51:41.858Z",
+      "retryAfter": "2026-12-30T12:54:20.137Z",
       "lastSuccess": {
         "version": 1,
         "environment": "production",
-        "commit": "f1b2220e0a7746708852c1be88be7c5703edbc3c",
-        "runId": "52731912557",
-        "leaseUntil": "2026-12-30T11:02:48.279Z",
+        "commit": "33d6b92ed687f4370d9e3d778fbebefbec942687",
+        "runId": "52753742215",
+        "leaseUntil": "2026-12-30T13:16:42.846Z",
         "indexable": true,
-        "capturedAt": "2026-12-30T10:38:43.843Z",
+        "release": "OwnerPurchase",
+        "capturedAt": "2026-12-30T12:52:29.245Z",
         "validUntil": "2026-12-30T18:30:00.000Z",
         "businessDate": "2026-12-30",
         "sourceUpdatedAt": "2026-12-29T22:14:58.638118+00:00",
@@ -504,15 +505,10 @@
           "listedPages": 44,
           "allotmentPages": 47
         },
-        "deployment": "cc111132-5116-42aa-9074-cc97cdd8edff",
+        "deployment": "c968dd94-ab19-4596-9bf5-4dac5ed7e615",
         "displayPlan": true
       },
-      "lastOutcome": "accepted",
-      "active": {
-        "commit": "33d6b92ed687f4370d9e3d778fbebefbec942687",
-        "runId": "52753742215",
-        "startedAt": "2026-12-30T12:51:41.858Z"
-      }
+      "lastOutcome": "accepted"
     }
   }
 }
