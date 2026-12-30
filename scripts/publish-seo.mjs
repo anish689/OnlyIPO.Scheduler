@@ -156,7 +156,7 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
     if (target==='staging') {
       // Check capacity without mutating the ledger. A hibernating service can
       // reject requests before the application sees them. Do not spend a slot.
-      reserveAttempt(state,target,commit,runId,now());
+      reserveAttempt(state,target,commit,runId,now(),{context,ledger:stored.sha});
       const response=await fetchImpl('https://onlyipo-staging-api.onrender.com/health',{
         method:'GET',redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(90_000)
       });
@@ -168,7 +168,7 @@ export async function publishSeo({ environment='both', commit, runId, githubToke
       if (preflight) preflight(state,stored.sha,now());
     }
     const retryAfter=state.environments[target].retryAfter;
-    await save(reserveAttempt(state,target,commit,runId,now())); // Durable CAS before any native build/capture.
+    await save(reserveAttempt(state,target,commit,runId,now(),{context,ledger:stored.sha})); // Durable CAS before any native build/capture.
     let deployment, result, submitted=false, accepted=false, rollback='not-needed';
     const previous=project.canonical_deployment?.id;
     try {

@@ -385,3 +385,39 @@ test('a Plus manifest cannot substitute for working localized signup, pricing, t
     assert.equal(bad.state.environments.production.rollback,'verified');
   }
 });
+
+test('December exception consumes exactly one audited attempt per target, in order',()=>{
+  const time=Date.parse('2026-12-30T13:00:00Z'), sha='33d6b92ed687f4370d9e3d778fbebefbec942687';
+  const state=initialState(), repo='anish689/OnlyIPO.Scheduler';
+  for(const environment of ['staging','production']) for(let i=0;i<4;i++)
+    state.attempts.push({environment,at:iso(time-i*60000),runId:String(i),commit});
+  const context={GITHUB_REPOSITORY:repo,GITHUB_REF:'refs/heads/main',GITHUB_EVENT_NAME:'workflow_dispatch',
+    GITHUB_WORKFLOW_REF:repo+'/.github/workflows/seo-publication.yml@refs/heads/main',
+    GITHUB_RUN_ATTEMPT:'1',GITHUB_RUN_ID:'8',SEO_APPROVED_COMMIT:sha,SEO_CANONICAL_PUBLICATION_ENABLED:'true',
+    SEO_PUBLICATION_TARGET:'staging',REQUESTED_OWNER_CHECK:'disabled'};
+  const ledger='871a251a68ef305369ee961988d84610ce59b1a9';
+  const stage=(overrides={},hash=ledger,at=time)=>reserveAttempt(state,'staging',sha,'8',at,{context:{...context,...overrides},ledger:hash});
+  for(const invalid of [{GITHUB_EVENT_NAME:'schedule'},{GITHUB_RUN_ATTEMPT:'2'},{GITHUB_REF:'x'},
+    {SEO_PLUS_RELEASE_SHA:sha},{SEO_APPROVED_COMMIT:commit},{SEO_PUBLICATION_TARGET:'both'},{GITHUB_WORKFLOW_REF:''}])
+    assert.throws(()=>stage(invalid),/daily limit/);
+  assert.throws(()=>stage({},'changed'),/daily limit/);
+  assert.throws(()=>stage({},ledger,time+6*3600000),/daily limit/);
+  const next=stage();
+  assert.deepEqual(next.attempts.slice(0,8),state.attempts);
+  assert.equal(next.attempts.at(-1).exception,'dec30');
+  const prod=s=>reserveAttempt(s,'production',sha,'9',time,{context:{...context,GITHUB_RUN_ID:'9',
+    SEO_PUBLICATION_TARGET:'both',REQUESTED_OWNER_CHECK:'OwnerPurchase'}});
+  assert.throws(()=>prod(state),/daily limit/);
+  assert.throws(()=>prod(next),/daily limit/);
+  next.environments.staging={retryAfter:iso(time),lastOutcome:'failed'};
+  assert.throws(()=>prod(next),/daily limit/);
+  Object.assign(next.environments.staging,{lastOutcome:'accepted',lastSuccess:{commit:sha,runId:'8',stagingOffer:true}});
+  next.environments.production.needsReview=true;
+  assert.throws(()=>prod(next),/manual review/);
+  delete next.environments.production.needsReview;
+  const done=prod(next);
+  assert.equal(done.attempts.length,10);
+  done.environments.production={retryAfter:iso(time)};
+  assert.throws(()=>prod(done),/daily limit/);
+  assert.throws(()=>reserveAttempt(done,'staging',sha,'8',time,{context,ledger}),/daily limit/);
+});
