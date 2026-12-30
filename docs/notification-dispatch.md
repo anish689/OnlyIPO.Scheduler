@@ -25,6 +25,15 @@ window. Announcements run independently. Check both counts before investigating,
 because a batch may cross noon or accept announcements. Do not replay it.
 Roll out the API field before activating any schedule.
 
+A dry-run exits unsuccessfully if either category reports any suppression,
+deferral or acceptance, including a positive planned count with a blocked
+recipient. The summary reports aggregate counts and a preflight warning.
+An expired approval can instead return HTTP 503. Stop and review the evidence.
+Do not retry automatically or clear a daily slot. A normal send retains its
+existing suppression rules. A quiet run or out-of-window diagnostic cannot
+verify delivery. Keep the schedule off during an accounts-only or paid launch
+that has not separately cleared reminder acceptance.
+
 Create main-only, branch-only environments `notifications-staging` and
 `notifications-production`; each stores only its distinct
 `NOTIFICATION_DISPATCH_KEY` (48–128 characters). Do not store database/provider

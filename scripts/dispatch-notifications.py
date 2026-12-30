@@ -52,6 +52,11 @@ def run(environment, mode, key, opener=None):
 def report(result):
     window = result["reminderWindow"]
     missed = window in ("too_early", "too_late", "unknown")
+    # Planned counts include blocked candidates. A dry-run must never accept mail.
+    blocked = result["mode"] == "dry-run" and any(
+        result[category][counter] for category in ("reminder", "announcement")
+        for counter in ("suppressed", "deferred", "accepted"))
+    warning = "Preflight blocked. Review suppressed, deferred and accepted counts. No retry attempted."
     print(json.dumps(result))
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
@@ -63,18 +68,22 @@ def report(result):
                 print(f"- {category} ({state}): {counts}", file=output)
             if missed:
                 print("Review timing and both categories before taking action. No retry attempted.", file=output)
+            if blocked:
+                print(warning, file=output)
     if missed:
         print(f"::warning::Reminder window {window}. Review both categories. No retry attempted.")
-    return missed and result["mode"] == "send"
+    if blocked:
+        print(f"::error::{warning}")
+    return blocked or (missed and result["mode"] == "send")
 
 
 def main():
     try:
         result = run(os.environ.get("DISPATCH_ENVIRONMENT", ""), os.environ.get("DISPATCH_MODE", "dry-run"),
             os.environ.get("NOTIFICATION_DISPATCH_KEY", ""))
-        timing_failure = report(result)
-        # Deferrals need operator review. Suppressed subscribers correctly receive no mail.
-        return 1 if timing_failure or any(result[c]["deferred"] for c in ("reminder", "announcement")) else 0
+        failed = report(result)
+        # A normal send that safely suppressed a subscriber is not a retry signal.
+        return 1 if failed or any(result[c]["deferred"] for c in ("reminder", "announcement")) else 0
     except Exception:
         print("Notification dispatch failed; no retry was attempted. Check the API and private configuration.", file=sys.stderr)
         return 1

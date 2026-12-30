@@ -112,6 +112,47 @@ class DispatchTests(unittest.TestCase):
                 patch("sys.stdout", new_callable=io.StringIO):
             self.assertEqual(dispatch.main(), 1)
 
+    def test_preflight_exit_status_and_summary_for_populated_counts(self):
+        # Call the full entry point with a fake opener. No workflow or network.
+        for mode, planned, accepted, deferred, suppressed, expected in [
+            ("dry-run", 1, 0, 0, 1, 1),
+            ("dry-run", 2, 0, 0, 1, 1),
+            ("dry-run", 1, 0, 1, 0, 1),
+            ("dry-run", 1, 1, 0, 0, 1),
+            ("dry-run", 1, 0, 0, 0, 0),
+            ("dry-run", 0, 0, 0, 0, 0),
+            ("send", 1, 0, 0, 1, 0),
+            ("send", 1, 1, 0, 0, 0),
+        ]:
+            with self.subTest(mode=mode, counts=(planned, accepted, deferred, suppressed)), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "summary"
+                body = dict(valid(), dryRun=mode == "dry-run", reminderWindow="in_window")
+                body["reminder"].update(planned=planned, accepted=accepted, deferred=deferred, suppressed=suppressed)
+                opener = Opener(body)
+                with patch.dict(dispatch.os.environ, DISPATCH_MODE=mode, DISPATCH_ENVIRONMENT="production",
+                                NOTIFICATION_DISPATCH_KEY=self.key, GITHUB_STEP_SUMMARY=str(path)), \
+                        patch.object(dispatch.urllib.request, "build_opener", return_value=opener), \
+                        patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                    self.assertEqual(dispatch.main(), expected)
+                self.assertEqual(len(opener.calls), 1)
+                self.assertIn(f"planned {planned}", path.read_text())
+                self.assertIn(f"suppressed {suppressed}", path.read_text())
+                self.assertNotIn(self.key, path.read_text() + stdout.getvalue())
+                if expected and mode == "dry-run":
+                    self.assertIn("Preflight blocked", path.read_text())
+                    self.assertIn("Preflight blocked", stdout.getvalue())
+
+    def test_ready_reminder_does_not_hide_blocked_second_category(self):
+        body = dict(valid(), reminderWindow="in_window", announcementEnabled=True)
+        body["reminder"]["planned"] = 1
+        body["announcement"].update(planned=1, suppressed=1)
+        opener = Opener(body)
+        summary = dispatch.run("staging", "dry-run", self.key, opener)
+        with patch.dict(dispatch.os.environ, GITHUB_STEP_SUMMARY=""), patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertTrue(dispatch.report(summary))
+        self.assertIn("Preflight blocked", out.getvalue())
+        self.assertEqual(len(opener.calls), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
