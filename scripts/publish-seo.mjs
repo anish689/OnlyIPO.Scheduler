@@ -8,6 +8,8 @@ import { ACCOUNT, REPOSITORY, STATE_BRANCH, STATE_PATH, projects, validateState,
 export function liveOfferVisible(html, hindi) {
   const prefix=hindi?'/hi':'';
   return ['class="offerHanger"', 'class="plusSubscribe" href="'+prefix+'/account#membership"',
+    'class="sessionButton" href="'+prefix+'/login"', 'class="headerSignup" href="'+prefix+'/register"',
+    'class="landingSecondary" href="'+prefix+'/register"',
     '<strong>₹149</strong>', '<s>₹299</s>', '₹150', hindi?'365 दिनों के लिए':'for 365 days',
     hindi?'7 दिन मुफ़्त':'7 days free', 'href="'+prefix+'/terms#membership-policy"',
     hindi?'सदस्यता लेने पर ही पैसे दें।':'Pay only if you choose to subscribe.'].every(text=>html.includes(text))
