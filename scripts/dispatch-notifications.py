@@ -5,11 +5,49 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from enum import Enum
 
 TARGETS = {
     "staging": "https://onlyipo-staging-api.onrender.com",
     "production": "https://youripo-production-api.onrender.com",
 }
+
+
+class Disposition(str, Enum):
+    UNAVAILABLE = "unavailable"
+    DISABLED = "disabled"
+    INCONSISTENT = "inconsistent"
+    DIAGNOSTIC = "diagnostic"
+    BLOCKED = "blocked"
+    QUIET = "quiet"
+    INCOMPLETE = "incomplete"
+    ELIGIBLE_PREFLIGHT = "eligible_preflight"
+    ELIGIBLE_COMPLETION = "eligible_completion"
+
+
+def disposition(result) -> Disposition:
+    """Classify one validated response. No scheduler outcome grants a release."""
+    categories = ("reminder", "announcement")
+    for name in categories:
+        counts = result[name]
+        if not result[name + "Enabled"] and any(counts.values()):
+            return Disposition.INCONSISTENT
+    dry = result["mode"] == "dry-run"
+    if any(result[name]["deferred"] or (dry and (result[name]["accepted"] or result[name]["suppressed"]))
+           for name in categories):
+        return Disposition.BLOCKED
+    if any(result[name]["accepted"] > result[name]["planned"] for name in categories):
+        return Disposition.INCONSISTENT
+    if not result["reminderEnabled"]:
+        return Disposition.DISABLED
+    if result["reminderWindow"] != "in_window":
+        return Disposition.DIAGNOSTIC
+    if not dry and any(result[name]["suppressed"] or result[name]["planned"] != result[name]["accepted"]
+                       for name in categories):
+        return Disposition.INCOMPLETE
+    if not result["reminder"]["planned"]:
+        return Disposition.QUIET
+    return Disposition.ELIGIBLE_PREFLIGHT if dry else Disposition.ELIGIBLE_COMPLETION
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -46,16 +84,25 @@ def run(environment, mode, key, opener=None):
     if window not in allowed:
         raise ValueError("Unexpected reminder window")
     summary["reminderWindow"] = window
+    summary["disposition"] = disposition(summary)
+    summary["releaseApproved"] = False
     return summary
 
 
 def report(result):
     window = result["reminderWindow"]
     missed = window in ("too_early", "too_late", "unknown")
-    print(json.dumps(result))
+    outcome = result["disposition"]
+    warning = None
+    if outcome == Disposition.INCONSISTENT:
+        warning = "Inconsistent category state or dispatch counts. Check both categories. No retry attempted."
+    elif outcome == Disposition.BLOCKED:
+        warning = ("Preflight blocked. Review suppressed, deferred and accepted counts. No retry attempted."
+                   if result["mode"] == "dry-run" else "Dispatch deferred work. No retry attempted.")
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
         with open(path, "a", encoding="utf-8") as output:
+            print(f"### Reminder disposition `{outcome.value}` · No release approval", file=output)
             print(f"### Reminder window: `{window}` (10:17 to before 12:00 IST)", file=output)
             for category in ("reminder", "announcement"):
                 state = "enabled" if result[category + "Enabled"] else "disabled"
@@ -63,19 +110,27 @@ def report(result):
                 print(f"- {category} ({state}): {counts}", file=output)
             if missed:
                 print("Review timing and both categories before taking action. No retry attempted.", file=output)
+            if warning:
+                print(warning, file=output)
+    print(json.dumps(result))
     if missed:
         print(f"::warning::Reminder window {window}. Review both categories. No retry attempted.")
-    return missed and result["mode"] == "send"
+    if warning:
+        print(f"::error::{warning}")
+    return bool(warning) or (missed and result["mode"] == "send")
 
 
 def main():
     try:
         result = run(os.environ.get("DISPATCH_ENVIRONMENT", ""), os.environ.get("DISPATCH_MODE", "dry-run"),
             os.environ.get("NOTIFICATION_DISPATCH_KEY", ""))
-        timing_failure = report(result)
-        # Deferrals need operator review. Suppressed subscribers correctly receive no mail.
-        return 1 if timing_failure or any(result[c]["deferred"] for c in ("reminder", "announcement")) else 0
+        failed = report(result)
+        # A normal send that safely suppressed a subscriber is not a retry signal.
+        return 1 if failed else 0
     except Exception:
+        # HTTP 503 can mean no category is ready, an expired approval, or other
+        # failures. Do not infer a disabled category from an unvalidated body.
+        print(json.dumps({"disposition": Disposition.UNAVAILABLE, "releaseApproved": False}))
         print("Notification dispatch failed; no retry was attempted. Check the API and private configuration.", file=sys.stderr)
         return 1
 

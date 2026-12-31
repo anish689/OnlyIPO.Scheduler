@@ -48,7 +48,10 @@ public sealed class UpstoxIpoMapper
             CreatedAt: fetchedAtUtc,
             UpdatedAt: fetchedAtUtc);
         record = record with { Status = ReviewedIpoData.ScheduledStatus(record.OpenDate, record.CloseDate, fetchedAtUtc, record.Status) };
-        return ReviewedIpoData.Apply(record);
+        return ReviewedIpoData.Apply(record with
+        {
+            InstrumentIsin = OfferIdentity.Validate(summary.Isin, detail?.Isin)
+        });
     }
 
     internal static decimal? MinimumApplication(decimal? price, int? lot, int? minimumQuantity, string market, DateTimeOffset? open)

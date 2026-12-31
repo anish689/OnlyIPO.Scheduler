@@ -85,8 +85,6 @@ public sealed class IpoSyncService(
                             await repository.UpsertSourceSnapshotAsync(reviewed, cancellationToken);
                             logger.LogInformation("Reviewed IPO fields applied for {Slug}; ledger {Version}.", record.Slug, ReviewedIpoData.Data.Version);
                         }
-                        stage = "timeline";
-                        await repository.ReplaceTimelineEventsAsync(ipoId, mapper.MapTimeline(record, fetchedAt), cancellationToken);
                         stage = "documents";
                         var documents = mapper.MapDocuments(record, fetchedAt);
                         await repository.ReplaceDocumentsAsync(ipoId, documents, cancellationToken);
@@ -124,8 +122,6 @@ public sealed class IpoSyncService(
             if (!options.Value.Statuses.Contains(record.Status, StringComparer.OrdinalIgnoreCase)) continue;
             var id = await repository.UpsertSupplementAsync(record, cancellationToken);
             if (id is null) continue;
-            await repository.ReplaceTimelineEventsAsync(id.Value, mapper.MapTimeline(record, fetchedAt)
-                .Select(x => x with { SourceName = record.SourceName, SourceUpdatedAt = supplement.ReviewedAtUtc }).ToArray(), cancellationToken);
             await repository.ReplaceDocumentsAsync(id.Value, mapper.MapDocuments(record, fetchedAt)
                 .Select(x => x with { SourceName = record.SourceName, SourceUpdatedAt = supplement.ReviewedAtUtc }).ToArray(), cancellationToken);
             var payload = System.Text.Json.JsonSerializer.Serialize(supplement, ReviewedIpoData.Json);

@@ -27,7 +27,10 @@ public sealed record IpoRecord(
     string SourceUrl,
     DateTimeOffset SourceUpdatedAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt)
+{
+    internal string? InstrumentIsin { get; init; }
+}
 
 public sealed record IpoTimelineEventRecord(
     string EventType,

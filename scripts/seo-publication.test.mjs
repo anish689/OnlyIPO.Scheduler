@@ -18,7 +18,7 @@ const plusSettings = {
   PRODUCTION_PUBLIC_RELEASE:'true', PRODUCTION_ACCOUNTS_ENABLED:'true',
   PRODUCTION_CANONICAL_SEO_ENABLED:'false', VITE_PRODUCTION_DIRECT_PUBLIC_READS:'true',
   VITE_SEO_INDEXABLE:'true', VITE_PASSWORD_RECOVERY_ENABLED:'true',
-  VITE_NOTIFICATION_PREFERENCES_ENABLED:'true', PRODUCTION_MEMBERSHIP_LIVE_ENABLED:'true',
+  VITE_NOTIFICATION_PREFERENCES_ENABLED:'false', PRODUCTION_MEMBERSHIP_LIVE_ENABLED:'true',
   VITE_MEMBERSHIP_ENABLED:'true', VITE_MEMBERSHIP_EARLY_BIRD_PAISE:'14900'
 };
 function simulator(options={}) {
@@ -96,6 +96,8 @@ function simulator(options={}) {
     const prefix=lang==='hi'?'/hi':'';
     const offer=environment==='production' && options.plus && !fault.missingOffer
       ? `<button class="offerHanger"></button><a class="plusSubscribe" href="${prefix}/account#membership"></a>
+         <a class="sessionButton" href="${prefix}/login"></a><a class="headerSignup" href="${prefix}/register"></a>
+         <a class="landingSecondary" href="${prefix}/register"></a>
          <strong>₹149</strong><s>₹299</s>₹150 <a href="${prefix}/terms#membership-policy"></a>
          ${prefix?'365 दिनों के लिए 7 दिन मुफ़्त सदस्यता लेने पर ही पैसे दें।':'for 365 days 7 days free Pay only if you choose to subscribe.'}
          ${fault.extra??''}`.replace(fault.remove??'not-present','')
@@ -237,6 +239,8 @@ test('Plus requires independent, exact approvals and all release controls before
   for (const changes of [
     {plusSha:''},{plusSha:'f'.repeat(40)}, {canonicalSeo:false}, {plus:false,projectCanonicalSeo:true},
     ...Object.keys(plusSettings).map(key=>({settings:{[key]:undefined}})),
+    {settings:{VITE_NOTIFICATION_PREFERENCES_ENABLED:'true'}},{settings:{VITE_NOTIFICATION_PREFERENCES_ENABLED:''}},
+    {settings:{PRODUCTION_REMINDER_PILOT_ENABLED:'true'}},{settings:{PRODUCTION_ANNOUNCEMENT_PILOT_ENABLED:'true'}},
     {settings:{VITE_NEW_IPO_ANNOUNCEMENTS_ENABLED:'true'}},{settings:{VITE_MEMBERSHIP_EARLY_BIRD_PAISE:'29900'}},
     {settings:{PRODUCTION_ACCOUNT_PILOT_ENABLED:'true'}},{settings:{VITE_API_BASE_URL:'https://example.invalid'}}
   ]) {
@@ -377,6 +381,8 @@ test('a Plus manifest cannot substitute for working localized signup, pricing, t
   for(const [host,path,change] of [
     ['youripo.in','/hi/',{missingOffer:true}],['youripo.in','/',{remove:'₹149'}],
     ['youripo-production.pages.dev','/',{remove:'account#membership'}],
+    ['youripo.in','/',{remove:'class="headerSignup"'}],['youripo.in','/hi/',{remove:'/hi/login'}],
+    ['youripo-production.pages.dev','/hi/',{remove:'class="landingSecondary" href="/hi/register"'}],
     ['youripo.in','/hi/',{remove:'7 दिन मुफ़्त'}],['youripo.in','/',{remove:'terms#membership-policy'}],
     ['youripo.in','/',{extra:'No real charges'}],['youripo.in','/hi/',{extra:'अभी आप सदस्यता नहीं ले सकते'}]
   ]){
