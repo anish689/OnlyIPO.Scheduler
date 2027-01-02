@@ -1,6 +1,8 @@
 # Daily notification dispatch
 
-Maintained guide; reviewed 29 November 2026. Owner: Stronghandz maintainer.
+**Production schedule disabled · 28 December 2026.** [PR verification](https://github.com/anish689/OnlyIPO.Scheduler/actions/runs/52245487689) ran tests and skipped delivery. The schedule guard applies to scheduled runs. A manual send is a separate operation and requires explicit approval. Keep real addresses, credentials and private receipts out of this repository.
+
+Maintained guide; reviewed 28 December 2026. Owner: Stronghandz maintainer.
 
 This repository hosts only the fixed-target caller. The API owns consent, account
 checks, provider credentials, quota, durable idempotency and delivery receipts.

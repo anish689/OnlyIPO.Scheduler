@@ -1,5 +1,7 @@
 # Recovery for missed refresh triggers
 
+**Observed 28 December 2026** · The production scheduler and production refresh recovery variables were both true. An existing failed run is excluded by the guard. Successful publication, backup and email delivery each have their own evidence.
+
 Maintained operational guide, 6 December 2026. Owner: Stronghandz. Implements #103. This mitigates missed GitHub refresh triggers; it does not establish an independent scheduler or uptime/freshness guarantee.
 
 The existing staging and production watchdogs retain their cron, per-partition assessment, grace periods, incident notifications and read-only Actions permissions. When a check fails, a separate, opt-in recovery job may dispatch the existing `task=all` workflow once for a missing cycle. No new cron, paid runner, provider request loop, database role, account permission or credential is added. Only this recovery job has temporary repository-scoped `actions:write` and `issues:write`; the observer retains `actions:read`. Neither receives application/provider/database secrets.

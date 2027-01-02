@@ -1,5 +1,7 @@
 # Production application backups
 
+**28 December review** · The [27 December scheduled backup](https://github.com/anish689/OnlyIPO.Scheduler/actions/runs/52186489028) completed successfully. The original November checkpoint below describes first setup. Retain separate independent recovery rehearsals and verify current coverage after schema changes.
+
 Maintained reference; reviewed 27 November 2026. Owner: repository maintainer.
 Current release state: [shared status index](https://github.com/anish689/OnlyIPO/blob/main/docs/current-status.md).
 

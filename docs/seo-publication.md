@@ -27,11 +27,18 @@ The public catalogue can show the Plus plan without accepting payments. The appr
 | Repository variable | `SEO_PUBLICATION_ENABLED` | Explicit master switch, initially false |
 | Repository variable | `SEO_PUBLICATION_SCHEDULE_ENABLED` | Separately enable natural schedule after manual acceptance |
 | Repository variable | `SEO_APPROVED_COMMIT` | Full accepted frontend main SHA |
+| Repository variable | `SEO_CANONICAL_PUBLICATION_ENABLED` | Allows the matching production apex search policy only. The account and mail switches remain independent. |
 | Main-only `seo-publication` environment secret | `SEO_CLOUDFLARE_PAGES_TOKEN` | Account-restricted Pages Edit token; no DNS, billing or user-token permissions |
 | Existing Pages projects | Build command and auto-build controls above | Native private-source build |
 | Separate branch | `ops/seo-publication-state` | Durable cooldown and sanitized acceptance records |
 
 The Pages token can manage Pages projects within the chosen account; Cloudflare does not offer a two-project scope here. The controller itself fixes the two destinations. Store only this token in GitHub's environment secret, never a global key, Wrangler OAuth token, password or private repository token. Rotation/revocation belongs to the owner; failed authentication stops builds. Keep expiry in the owner's credential inventory. `GITHUB_TOKEN` writes only the separate state path through this implementation, but GitHub's contents permission is repository-wide; main branch protection and exact reviewed workflow revisions remain necessary controls.
+
+## Verified publication history
+
+[Run 52016673321](https://github.com/anish689/OnlyIPO.Scheduler/actions/runs/52016673321) succeeded on a natural schedule. Four later runs failed through [52236932569](https://github.com/anish689/OnlyIPO.Scheduler/actions/runs/52236932569). The most recent run accepted staging, then production failed. The 28 December production homepage check returned 503 after the previous snapshot expired. The schedule and canonical publication switches were enabled. No release gate was relaxed.
+
+Before publishing a new approved revision, compare current main, the accepted SHA, live manifests, persisted retry times and rolling attempt counts. A staging-only test bundle may report a separate source run. It cannot be reused as a production snapshot or as proof that a main build passed. Leave the state branch and cooldowns intact.
 
 ## State and bounded execution
 
@@ -39,7 +46,7 @@ Initialize `seo-publication-state.json` on the state branch from `initialState()
 
 Each environment permits at most four attempts in a rolling day; routine cadence is two. The controller reuses an accepted same-SHA publication only when capture is under six hours old, source refresh under 36 hours old and more than one hour remains before expiry, with a matching hosted manifest. Otherwise it reserves, patches four publication lease variables, verifies unrelated project settings are identical, and submits one native build. No capture/build retry occurs. Provider status polling does not call the application API.
 
-A build checks its actual Git SHA against approval, its lease and persisted cooldown before public capture. Source refresh must be current and snapshot completeness/unique records must pass. The public source timestamp is not replaced by the capture timestamp. Native build failure retains the previous deployment. Successful deployment must pass revision, manifest, bilingual initial-HTML, noindex, robots and real-404 checks. A failed hosted check rolls back to the previous canonical deployment; production is never attempted after staging failure. Ambiguous submission, unfinished deployment or unverified rollback sets `needsReview` and stops future builds even after cooldown. Inspect the provider before repairing that flag; never clear it merely to retry.
+A build checks its actual Git SHA against approval, its lease and persisted cooldown before public capture. Source refresh must be current and snapshot completeness/unique records must pass. The public source timestamp is not replaced by the capture timestamp. Native build failure retains the previous deployment. Successful deployment must pass revision, manifest, bilingual HTML, host-specific robots and real-404 checks. Verify private-route noindex on the apex and the gated Pages preview. The canonical production check also validates the public sitemap. A failed hosted check rolls back to the previous canonical deployment; production is never attempted after staging failure. Ambiguous submission, unfinished deployment or unverified rollback sets `needsReview` and stops future builds even after cooldown. Inspect the provider before repairing that flag; never clear it merely to retry.
 
 ## Operation and cost
 

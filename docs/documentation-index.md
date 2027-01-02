@@ -1,11 +1,15 @@
 # Documentation index
 
-Maintained inventory; reviewed 27 November 2026. Owner: repository maintainer. Every repository prose document is listed below. Current guides govern operation; historical plans, incidents and acceptance reports preserve their original claims without asserting current deployment state.
+**28 December 2026** · [Release evidence and remaining gates](https://github.com/anish689/OnlyIPO/blob/main/docs/current-status.md). Use the maintained guides for operation. Dated records describe the build and observations at the time.
+
+Maintained inventory; reviewed 28 December 2026. Owner: repository maintainer. Every repository prose document is listed below. Current guides govern operation; historical plans, incidents and acceptance reports preserve their original claims without asserting current deployment state.
 
 Start with [README](../README.md), [SDLC workflow](development-workflow.md), [documentation standard](documentation-standards.md), [audit findings](documentation-audit-2026-11-27.md) and the [shared release status](https://github.com/anish689/OnlyIPO/blob/main/docs/current-status.md).
 
 | Document | Classification |
 | --- | --- |
+| [Reviewed IPO source corrections](reviewed-ipo-data.md) | Data quality reference |
+| [Subscription closing checks](staging-subscriptions.md) | Staging operations |
 | [Fresh bilingual data publication](seo-publication.md) | Maintained; activation and acceptance recorded separately |
 | [Scheduler runtime upgrade](runtime-upgrade-2026-11-27.md) | Maintained rollout / acceptance record |
 | [pull_request_template](../.github/pull_request_template.md) | Maintained |

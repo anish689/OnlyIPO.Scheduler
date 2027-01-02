@@ -1,6 +1,6 @@
 # Scheduler operations and data quality
 
-Maintained guide; source reviewed 27 November 2026. Owner: scheduler/release maintainer. This supersedes the dated [technical handover](OnlyIPO-Technical-Handover.md) for current operation. Read [production isolation](production-isolation.md), [backup runbook](production-backups.md) and [cross-repository status](https://github.com/anish689/OnlyIPO/blob/main/docs/current-status.md) together.
+Maintained guide; source reviewed 28 December 2026. Owner: scheduler/release maintainer. This supersedes the dated [technical handover](OnlyIPO-Technical-Handover.md) for current operation. Read [production isolation](production-isolation.md), [backup runbook](production-backups.md) and [cross-repository status](https://github.com/anish689/OnlyIPO/blob/main/docs/current-status.md) together.
 
 ## Pipeline and ownership
 
@@ -30,8 +30,13 @@ See [Program.cs](../src/IPOOnly.Scheduler/Program.cs), [SchedulerOptions](../src
 | production-refresh | 07:07 and 16:07 daily | main, production environment, `PRODUCTION_SCHEDULER_ENABLED` | Separate concurrency; manual task/all supported |
 | staging-refresh-watchdog | hourly :41 and refresh completion | staging flag; Actions metadata only | Two-hour grace; all six scheduled partitions |
 | production-refresh-watchdog | hourly :53 and refresh completion | production flag; Actions metadata only | Three-hour grace; production-only incident |
+| staging-subscriptions | 12:41 and 15:53 weekdays | staging only, scheduled runs require `STAGING_SCHEDULER_ENABLED` | [Closing and recovery checks](staging-subscriptions.md) |
+| seo-publication | 06:33 and 18:33 daily | main, approved SHA, separate enable and schedule switches | [Staging acceptance before production](seo-publication.md) |
+| notifications | 04:47 daily | main, production schedule disabled | [Independent delivery gate](notification-dispatch.md) |
 | production-backup | 19:43 daily | separate main-only production-backup environment and enable/schedule flags | 25-minute budget; validated snapshot/restore/encrypted offsite verification |
 | production-backup-watchdog | 22:13 daily and backup completion | schedule flag; no database credentials | Checks actual verified-upload success, not merely green/skipped run |
+
+Production missed-trigger recovery is enabled independently of publication. [Recovery guards](bounded-refresh-recovery.md) exclude a failed or partial run. For example, [run 52167812930](https://github.com/anish689/OnlyIPO.Scheduler/actions/runs/52167812930) failed in the closed partition and needs investigation under [incident 126](https://github.com/anish689/OnlyIPO.Scheduler/issues/126). Do not dispatch a missing-cycle recovery for that failure.
 
 These are requested starts, not guarantees or continuous availability monitoring. Manual runs do not satisfy scheduled-refresh acceptance. Concurrent production refreshes serialize rather than cancel; maximum per-partition budgets are 10/10/10/20/30/50 minutes. All status-array entries are overridden deliberately because configuration binding can retain defaults. Watchlist reads are explicitly disabled in hosted tracking. News and general document enrichment are off; financial RHP fallback is a distinct enabled partition.
 
@@ -80,7 +85,7 @@ When a workflow fails: inspect the affected partition and sanitized source code/
 
 Source code, enabled repository variables, provider run status and persisted completeness are separate evidence. Production scheduling was enabled and scheduled watchdog recovery/owner notification accepted in the 22–24 November release evidence; the older manual-only plan is superseded. Re-read actual run history for a fresh readiness decision instead of assuming schedules have remained healthy.
 
-Backup activation/first manual recovery was accepted 27 November; the first daily cron run is not yet evidence at that checkpoint. Follow the backup runbook for lost OAuth authorization, missing RLS grants, quota exhaustion, retention and isolated restore. No backup decrypt key in GitHub/Drive, no production restore during tests, no paid capacity escalation. Account deletion reconciliation is owned by the API runbook.
+The [latest inspected scheduled backup](https://github.com/anish689/OnlyIPO.Scheduler/actions/runs/52186489028) passed. The [backup runbook](production-backups.md) covers lost authorization, missing database grants, quota exhaustion, retention and isolated restore. Do not infer full recovery from a workflow result alone.
 
 ## Safe CLI diagnostics (1 December 2026 implementation)
 
